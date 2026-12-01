@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ClientErrorController;
 use App\Http\Controllers\InvoiceDocumentController;
 use App\Http\Controllers\ManifestController;
+use App\Http\Controllers\OpsMigrateController;
 use App\Http\Controllers\PaymentReceiptController;
 use App\Http\Controllers\TenantPortalController;
 use App\Http\Controllers\UtilityExportController;
@@ -25,6 +26,9 @@ use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+
+// TEMPORARY (2026-12-01): run migrations on the hosted DB from Vercel. Remove right after use.
+Route::get('/_ops/migrate', OpsMigrateController::class)->middleware('throttle:10,1');
 
 Route::get('/', function () {
     // config m2.default (the Vercel test deploy): straight into /m2, guests to sign-in.
