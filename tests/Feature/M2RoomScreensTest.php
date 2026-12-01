@@ -223,8 +223,8 @@ class M2RoomScreensTest extends M2TestCase
         $invoice = $this->invoice($rental, 'INV-77', 250);
         $this->signIn($landlord, $property);
 
-        $message = __('Invoice :number — :room — :amount due :date', [
-            'number' => 'INV-77', 'room' => 'A-1', 'amount' => '$250.00', 'date' => Invoice::displayDate($invoice->due_date, 'd M Y'),
+        $message = __('Invoice :number — :room — :amount to pay', [
+            'number' => 'INV-77', 'room' => 'A-1', 'amount' => '$250.00',
         ]);
 
         Livewire::test(Slip::class, ['invoice' => $invoice])
@@ -251,6 +251,21 @@ class M2RoomScreensTest extends M2TestCase
         Livewire::test(Slip::class, ['invoice' => $invoice->fresh()])
             ->assertSeeHtml('id="m2-slip-share"')
             ->assertSeeHtml('href="tg://msg?text='.rawurlencode(__('Invoice :number — :room — paid', ['number' => 'INV-77', 'room' => 'A-1'])).'"');
+    }
+
+    /**
+     * Invoices have no due date. Showing "Due date 15 Nov" on a slip read as a deadline nobody set,
+     * and on a paid bill it read as still owed.
+     */
+    public function test_the_slip_shows_no_due_date(): void
+    {
+        $landlord = $this->landlord();
+        $property = $this->property($landlord);
+        $rental = $this->rental($landlord, $property, 'A-1', 'Dara');
+        $invoice = $this->invoice($rental, 'INV-77', 250);
+        $this->signIn($landlord, $property);
+
+        Livewire::test(Slip::class, ['invoice' => $invoice])->assertDontSee(__('Due date'));
     }
 
     /** A tenant would read a cancelled bill as still owed. */

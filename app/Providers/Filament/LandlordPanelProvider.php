@@ -19,10 +19,8 @@ use App\Filament\Resources\UnitResource;
 use App\Filament\Resources\UtilityUsageResource;
 use App\Filament\Widgets\BillingCycleWidget;
 use App\Filament\Widgets\LeaseExpiryWidget;
-use App\Filament\Widgets\OverdueInvoicesWidget;
 use App\Filament\Widgets\PortfolioStatsWidget;
 use App\Filament\Widgets\PropertySetupChecklistWidget;
-use App\Filament\Widgets\ReceivablesAgingWidget;
 use App\Filament\Widgets\RecentPaymentsWidget;
 use App\Filament\Widgets\RevenueChartWidget;
 use App\Filament\Widgets\RoomsMissingReadingsWidget;
@@ -274,13 +272,11 @@ class LandlordPanelProvider extends PanelProvider
                 TopDebtorsWidget::class,           // -2  who to phone
                 RoomsMissingReadingsWidget::class, // -1  what blocks the billing run
                 RevenueChartWidget::class,         //  0
-                ReceivablesAgingWidget::class,     //  1
                 RoomStatusWidget::class,           //  2
                 UtilityUsageWidget::class,         //  3
                 UtilityAnomalyWidget::class,       //  4  leaks and misread meters
                 LeaseExpiryWidget::class,          //  5
                 RecentPaymentsWidget::class,       //  6
-                OverdueInvoicesWidget::class,      //  7  invoice-level detail behind TopDebtors
             ])
             ->middleware([
                 EncryptCookies::class,

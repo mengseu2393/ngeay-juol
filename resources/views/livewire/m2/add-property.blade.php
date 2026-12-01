@@ -26,7 +26,7 @@
                     <span class="m2-label" id="m2-new-type-label">{{ __('Property type') }}</span>
                     <div class="m2-pills" role="radiogroup" aria-labelledby="m2-new-type-label">
                         @foreach ($propertyTypes as $value => $typeName)
-                            <label class="m2-pill"><input type="radio" class="m2-sr" wire:model="propertyType" value="{{ $value }}" id="m2-new-type-{{ $value }}">{{ $typeName }}</label>
+                            <label class="m2-pill"><input type="radio" class="m2-sr" wire:model.live="propertyType" value="{{ $value }}" id="m2-new-type-{{ $value }}">{{ $typeName }}</label>
                         @endforeach
                     </div>
                     @error('propertyType') <p class="m2-err">{{ $message }}</p> @enderror
@@ -92,18 +92,60 @@
                             <span aria-hidden="true">{{ Money::symbol($currency) }}</span>
                             <input type="text" id="m2-new-rate-{{ $loop->index }}" wire:model="rates.{{ $utility['name'] }}" class="m2-input m2a-row-input" inputmode="decimal" autocomplete="off" placeholder="0">
                         </span>
+                        <button type="button" class="m2-rg-remove" wire:click="removeUtility('{{ $utility['name'] }}')" aria-label="{{ __('Remove') }} {{ $utility['label'] }}" id="m2-new-remove-{{ $loop->index }}">×</button>
                     </div>
+                @endforeach
+                @foreach ($removedUtilities as $utility)
+                    <button type="button" class="m2a-row" wire:click="restoreUtility('{{ $utility['name'] }}')" wire:key="m2-new-restore-{{ $utility['name'] }}">
+                        <span class="m2a-t"><b>+ {{ __('Add :name', ['name' => $utility['label']]) }}</b></span>
+                    </button>
                 @endforeach
             </div>
 
-            <div class="m2a-list">
-                <label class="m2a-row" for="m2-new-with-rooms">
-                    <span class="m2a-t"><b>{{ __('Create rooms now') }}</b></span>
-                    <input type="checkbox" role="switch" class="m2a-sw" wire:model="withRooms" id="m2-new-with-rooms">
-                </label>
-            </div>
+            @if ($extra)
+                <div class="m2a-list" id="m2-new-extra">
+                    @foreach ($extra as $i => $row)
+                        <div class="m2a-row is-static" wire:key="m2-new-extra-{{ $row['id'] }}">
+                            <span class="m2a-dot is-ok"></span>
+                            <div class="m2a-t">
+                                <input type="text" wire:model="extra.{{ $i }}.name" class="m2-input m2a-row-input" placeholder="{{ __('Utility name') }}" autocomplete="off" aria-label="{{ __('Utility name') }}" id="m2-new-extra-name-{{ $i }}">
+                                @error("extra.$i.name") <span class="m2-err">{{ $message }}</span> @enderror
+                                @error("extra.$i.rate") <span class="m2-err">{{ $message }}</span> @enderror
+                            </div>
+                            <span class="m2a-money-input">
+                                <span aria-hidden="true">{{ Money::symbol($currency) }}</span>
+                                <input type="text" wire:model="extra.{{ $i }}.rate" class="m2-input m2a-row-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="{{ __('Price') }}" id="m2-new-extra-rate-{{ $i }}">
+                            </span>
+                            <button type="button" class="m2-rg-remove" wire:click="removeExtra({{ $i }})" aria-label="{{ __('Remove') }}" id="m2-new-extra-remove-{{ $i }}">×</button>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+            @error('extra') <p class="m2-err">{{ $message }}</p> @enderror
+
+            <button type="button" class="m2-rg-add" wire:click="addUtility" id="m2-new-add-utility">+ {{ __('Add utility') }}</button>
+            <p class="m2a-hint">{{ __('Remove a utility you do not bill, or add one that is missing (a name and a price per month). You can change them later in Utility prices.') }}</p>
+
+            @unless ($wholeHouse)
+                <div class="m2a-list">
+                    <label class="m2a-row" for="m2-new-with-rooms">
+                        <span class="m2a-t"><b>{{ __('Create rooms now') }}</b></span>
+                        <input type="checkbox" role="switch" class="m2a-sw" wire:model="withRooms" id="m2-new-with-rooms">
+                    </label>
+                </div>
+            @endunless
 
             {{-- Rooms, like the setup wizard: generate, then change any room before saving. --}}
+            @if ($wholeHouse)
+                <div class="m2a-stack" id="m2-new-rooms">
+                    <div>
+                        <label for="m2-new-house-price" class="m2-label">{{ __('Rent per month') }}</label>
+                        <input type="text" inputmode="decimal" id="m2-new-house-price" wire:model="roomPrice" class="m2-input" autocomplete="off" placeholder="{{ Money::symbol($currency) }}">
+                        @error('roomPrice') <p class="m2-err">{{ $message }}</p> @enderror
+                        <p class="m2a-hint">{{ __('A whole house is let as one, with one invoice a month.') }}</p>
+                    </div>
+                </div>
+            @else
             <div class="m2a-stack" x-show="$wire.withRooms" x-cloak id="m2-new-rooms">
                 @include('livewire.m2.partials.room-grid', [
                     'key' => 'm2-new',
@@ -116,6 +158,7 @@
                     'pid' => null,
                 ])
             </div>
+            @endif
 
             <button type="submit" class="m2-btn" wire:loading.attr="disabled" wire:target="save" @disabled($limitMessage) id="m2-add-property-save">
                 <span wire:loading.remove wire:target="save">{{ __('Add property') }}</span>

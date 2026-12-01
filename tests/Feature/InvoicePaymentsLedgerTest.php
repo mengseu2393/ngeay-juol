@@ -12,6 +12,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Support\ActiveProperty;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -30,7 +31,7 @@ class InvoicePaymentsLedgerTest extends TestCase
         parent::setUp();
 
         $this->seed(RolesAndPermissionsSeeder::class);
-        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('landlord'));
+        Filament::setCurrentPanel(Filament::getPanel('landlord'));
     }
 
     protected function tearDown(): void
@@ -150,7 +151,6 @@ class InvoicePaymentsLedgerTest extends TestCase
             'period_start' => now()->startOfMonth(),
             'period_end' => now()->endOfMonth(),
             'issue_date' => now(),
-            'due_date' => now()->endOfMonth(),
             'payment_status' => InvoiceStatus::Pending,
         ]);
 

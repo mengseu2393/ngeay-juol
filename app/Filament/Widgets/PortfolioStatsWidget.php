@@ -143,34 +143,14 @@ class PortfolioStatsWidget extends StatsOverviewWidget
 
     private function outstandingStat(?int $propertyId): Stat
     {
-        $aging = Receivables::aging($propertyId);
-        $overdue = ['usd' => 0.0, 'khr' => 0.0, 'count' => 0];
+        $outstanding = Receivables::outstanding($propertyId);
 
-        foreach (['1_30', '31_60', '60_plus'] as $bucket) {
-            $overdue['usd'] += $aging[$bucket]['usd'];
-            $overdue['khr'] += $aging[$bucket]['khr'];
-            $overdue['count'] += $aging[$bucket]['count'];
-        }
-
-        $total = [
-            'usd' => $overdue['usd'] + $aging['not_due']['usd'],
-            'khr' => $overdue['khr'] + $aging['not_due']['khr'],
-        ];
-
-        $worst = $aging['60_plus'];
-        $description = $worst['count'] > 0
-            ? __(':amount is 60+ days late', ['amount' => Receivables::format($worst)])
-            : ($overdue['count'] > 0
-                ? __(':count overdue invoices', ['count' => $overdue['count']])
-                : __('nothing overdue'));
-
-        return Stat::make(__('Outstanding'), Receivables::format($total))
-            ->description($description)
+        // Invoices have no due date, so there is no "overdue": everything unpaid is simply owed.
+        return Stat::make(__('Outstanding'), Receivables::format($outstanding))
+            ->description($outstanding['count'] > 0
+                ? __(':count unpaid invoices', ['count' => $outstanding['count']])
+                : __('nothing unpaid'))
             ->descriptionIcon('heroicon-o-banknotes')
-            ->color(match (true) {
-                $worst['count'] > 0 => 'danger',
-                $overdue['count'] > 0 => 'warning',
-                default => 'success',
-            });
+            ->color($outstanding['count'] > 0 ? 'warning' : 'success');
     }
 }

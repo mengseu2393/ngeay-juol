@@ -60,12 +60,11 @@ trait ManagesTenancy
         return [
             InvoiceStatus::Pending->value,
             InvoiceStatus::Partial->value,
-            InvoiceStatus::Overdue->value,
         ];
     }
 
     /**
-     * Sum of every unpaid/partial/overdue invoice's balance for this tenancy,
+     * Sum of every unpaid/partial invoice's balance for this tenancy,
      * formatted for display — mirrors PropertyResource::infolist()'s
      * "Outstanding" entry (USD + KHR twins, since a property can bill in
      * either currency invoice-to-invoice). Expects `invoices` loaded with only

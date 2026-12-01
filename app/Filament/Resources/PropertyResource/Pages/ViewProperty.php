@@ -112,7 +112,6 @@ class ViewProperty extends ViewRecord
                                 ->whereIn('payment_status', [
                                     InvoiceStatus::Pending->value,
                                     InvoiceStatus::Partial->value,
-                                    InvoiceStatus::Overdue->value,
                                 ])
                                 ->get();
 

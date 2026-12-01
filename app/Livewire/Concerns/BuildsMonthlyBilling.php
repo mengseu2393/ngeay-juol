@@ -873,8 +873,20 @@ trait BuildsMonthlyBilling
                         'utility_overrides' => $utilityOverrides,
                     ];
 
-                    if ($dueDate = $this->determineDueDate($rental, $periodStart)) {
-                        $params['due_date'] = $dueDate;
+                    $extraLines = $this->extraInvoiceLines($rental);
+                    if ($extraLines !== []) {
+                        $params['adhoc'] = $extraLines;
+                    }
+
+                    // Priced again here from the saved rental: $rooms (and its 'rent') is client-writable.
+                    if ($this->pricesRentByDays()) {
+                        $params['rent_amount'] = $this->rentForPeriod(
+                            $rental,
+                            PropertySetting::where('property_id', $rental->property_id)->first(),
+                            $periodStart,
+                            $periodEnd,
+                            (bool) ($room['is_first_invoice'] ?? false),
+                        );
                     }
 
                     $invoice = $builder->create($params);
@@ -1105,9 +1117,7 @@ trait BuildsMonthlyBilling
             }
             $rent = 0.0;
         } else {
-            $rent = $isFirstInvoice
-                ? ProratingService::compute($propertySetting, (float) $rental->monthly_rent, $periodStart, $periodEnd)
-                : (float) $rental->monthly_rent;
+            $rent = $this->rentForPeriod($rental, $propertySetting, $periodStart, $periodEnd, $isFirstInvoice);
         }
 
         $readings = [];
@@ -1209,22 +1219,6 @@ trait BuildsMonthlyBilling
         }
 
         return number_format($value, 3, '.', '');
-    }
-
-    protected function determineDueDate(Rental $rental, Carbon $periodStart): ?Carbon
-    {
-        if (! $rental->unit?->due_date) {
-            return null;
-        }
-
-        $dueDay = Carbon::parse($rental->unit->due_date)->day;
-        $dueDate = $periodStart->copy()->day($dueDay);
-
-        if ($dueDate->isBefore($periodStart)) {
-            $dueDate->addMonth();
-        }
-
-        return $dueDate;
     }
 
     public function firstBlockingRoomIndex(): ?int
@@ -1340,11 +1334,45 @@ trait BuildsMonthlyBilling
 
         $propertySetting = PropertySetting::where('property_id', $this->propertyId)->first();
 
-        $rent = $room['is_first_invoice']
-            ? ProratingService::compute($propertySetting, (float) $rental->monthly_rent, $periodStart, $periodEnd)
-            : (float) $rental->monthly_rent;
+        $rent = $this->rentForPeriod($rental, $propertySetting, $periodStart, $periodEnd, (bool) $room['is_first_invoice']);
 
         $room['rent'] = round($rent, 2);
+    }
+
+    /**
+     * The rent for one room's period. By default the first invoice follows the
+     * property's first-month mode and every later one is a full month; a screen
+     * that prices rent by the days (/m2) turns on pricesRentByDays().
+     */
+    protected function rentForPeriod(Rental $rental, ?PropertySetting $setting, Carbon $periodStart, Carbon $periodEnd, bool $isFirstInvoice): float
+    {
+        $currency = $rental->monthly_rent_currency ?: 'USD';
+
+        if ($this->pricesRentByDays()) {
+            return ProratingService::forPeriod((float) $rental->monthly_rent, $periodStart, $periodEnd, $currency);
+        }
+
+        return $isFirstInvoice
+            ? ProratingService::compute($setting, (float) $rental->monthly_rent, $periodStart, $periodEnd)
+            : (float) $rental->monthly_rent;
+    }
+
+    /**
+     * One-off lines to add to this rental's invoice (InvoiceBuilderService 'adhoc':
+     * description, amount — negative takes off —, currency, billing_classification).
+     * None by default; /m2's Create invoice adds the landlord's "Other charges".
+     *
+     * @return array<int, array{description: string, amount: float, currency: string, billing_classification: string}>
+     */
+    protected function extraInvoiceLines(Rental $rental): array
+    {
+        return [];
+    }
+
+    /** Price every period by its days (whole months at full rent, the rest per day) — /m2 only. */
+    protected function pricesRentByDays(): bool
+    {
+        return false;
     }
 
     /**

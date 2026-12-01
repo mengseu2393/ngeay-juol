@@ -82,7 +82,7 @@
             </a>
             {{-- Appearance: Light / Dark / System. Same localStorage key ('theme') the layout reads before first paint
                  and the Filament panels use, so the choice follows the user everywhere on this device. --}}
-            <div class="m2a-row is-static" id="m2-settings-theme"
+            <div class="m2a-row is-static m2a-choice" id="m2-settings-theme"
                  x-data="{
                     t: (function () { try { return localStorage.getItem('theme') || 'system'; } catch (e) { return 'system'; } })(),
                     set(v) {
@@ -96,7 +96,7 @@
                  }">
                 <x-m2.icon name="moon" class="is-info" />
                 <span class="m2-grow m2-title" id="m2-settings-theme-label">{{ __('Appearance') }}</span>
-                <span class="m2-row" style="gap:6px" role="group" aria-labelledby="m2-settings-theme-label">
+                <span class="m2-row m2a-pills" role="group" aria-labelledby="m2-settings-theme-label">
                     @foreach (['light' => __('Light'), 'dark' => __('Dark'), 'system' => __('System')] as $mode => $label)
                         <button type="button" id="m2-settings-theme-{{ $mode }}" class="m2-pill" style="min-height:32px;font-size:12.5px"
                                 x-on:click="set('{{ $mode }}')" x-bind:aria-pressed="t === '{{ $mode }}' ? 'true' : 'false'" aria-pressed="false">{{ $label }}</button>
@@ -121,10 +121,10 @@
                        x-on:change="window.m2Feedback && (window.m2Feedback.setPref('m2-vibrate', on), on && window.m2Feedback.buzz('success'))">
             </label>
             {{-- Language: plain links, a full load — the choice lives in the session/cookie. --}}
-            <div class="m2a-row is-static" id="m2-settings-language">
+            <div class="m2a-row is-static m2a-choice" id="m2-settings-language">
                 <x-m2.icon name="language" class="is-w" />
                 <span class="m2-grow m2-title" id="m2-settings-language-label">{{ __('Language') }}</span>
-                <span class="m2-row" style="gap:6px" role="group" aria-labelledby="m2-settings-language-label">
+                <span class="m2-row m2a-pills" role="group" aria-labelledby="m2-settings-language-label">
                     @foreach ($locales as $code => $name)
                         <a href="{{ route('locale.switch', $code) }}" lang="{{ $code }}" id="m2-settings-locale-{{ $code }}" class="m2-pill" style="min-height:32px;display:inline-flex;align-items:center;font-size:12.5px" aria-pressed="{{ $locale === $code ? 'true' : 'false' }}">{{ $name }}</a>
                     @endforeach

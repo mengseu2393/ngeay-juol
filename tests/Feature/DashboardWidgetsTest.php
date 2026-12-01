@@ -14,7 +14,6 @@ use App\Enums\UserStatus;
 use App\Filament\Widgets\BillingCycleWidget;
 use App\Filament\Widgets\LeaseExpiryWidget;
 use App\Filament\Widgets\PortfolioStatsWidget;
-use App\Filament\Widgets\ReceivablesAgingWidget;
 use App\Filament\Widgets\RecentPaymentsWidget;
 use App\Filament\Widgets\RevenueChartWidget;
 use App\Filament\Widgets\RoomsMissingReadingsWidget;
@@ -32,6 +31,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\UtilityUsage;
 use App\Support\ActiveProperty;
+use App\Support\Receivables;
+use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -205,9 +206,9 @@ class DashboardWidgetsTest extends TestCase
         $unit = $this->makeUnit($property, '101');
         $rental = $this->makeRental($landlord, $unit);
 
-        $this->makeInvoice($landlord, $rental, amountDue: 100, number: 'A', dueDate: now()->subDays(70));
-        $this->makeInvoice($landlord, $rental, amountDue: 100, number: 'B', dueDate: now()->subDays(40));
-        $this->makeInvoice($landlord, $rental, amountDue: 100, number: 'C', dueDate: now()->subDays(10));
+        $this->makeInvoice($landlord, $rental, amountDue: 100, number: 'A');
+        $this->makeInvoice($landlord, $rental, amountDue: 100, number: 'B');
+        $this->makeInvoice($landlord, $rental, amountDue: 100, number: 'C');
 
         $this->actingAs($landlord);
         ActiveProperty::set($property->id);
@@ -252,26 +253,28 @@ class DashboardWidgetsTest extends TestCase
             ->assertCanNotSeeTableRecords([$rental]);
     }
 
-    // ── Receivables aging ──────────────────────────────────────────────────────
+    // ── Receivables ────────────────────────────────────────────────────────────
 
-    public function test_aging_separates_recent_arrears_from_long_standing_debt(): void
+    /**
+     * Invoices have no due date, so there is no aging by lateness: every unpaid invoice is
+     * simply owed, whenever it was issued.
+     */
+    public function test_outstanding_counts_every_unpaid_invoice(): void
     {
         $landlord = $this->makeLandlord();
-        $property = $this->makeProperty($landlord, 'Aging');
+        $property = $this->makeProperty($landlord, 'Owed');
         $rental = $this->makeRental($landlord, $this->makeUnit($property, '101'));
 
-        $this->makeInvoice($landlord, $rental, amountDue: 10, number: 'FUTURE', dueDate: now()->addDays(5));
-        $this->makeInvoice($landlord, $rental, amountDue: 20, number: 'RECENT', dueDate: now()->subDays(10));
-        $this->makeInvoice($landlord, $rental, amountDue: 40, number: 'MID', dueDate: now()->subDays(45));
-        $this->makeInvoice($landlord, $rental, amountDue: 80, number: 'OLD', dueDate: now()->subDays(200));
+        $this->makeInvoice($landlord, $rental, amountDue: 10, number: 'NEW');
+        $this->makeInvoice($landlord, $rental, amountDue: 80, number: 'OLD');
 
         $this->actingAs($landlord);
         ActiveProperty::set($property->id);
 
-        $widget = new ReceivablesAgingWidget;
-        $data = $this->callProtected($widget, 'getData');
+        $outstanding = Receivables::outstanding($property->id);
 
-        $this->assertSame([10.0, 20.0, 40.0, 80.0], $data['datasets'][0]['data']);
+        $this->assertSame(90.0, $outstanding['usd']);
+        $this->assertSame(2, $outstanding['count']);
     }
 
     // ── Revenue chart: the mixed-currency regression ───────────────────────────
@@ -468,7 +471,7 @@ class DashboardWidgetsTest extends TestCase
         ]);
     }
 
-    private function makeRental(User $landlord, Unit $unit, ?\Carbon\Carbon $endDate = null): Rental
+    private function makeRental(User $landlord, Unit $unit, ?Carbon $endDate = null): Rental
     {
         $tenant = User::factory()->create(['email' => 'tenant-'.uniqid().'@example.com']);
         $tenant->assignRole('tenant');
@@ -494,7 +497,6 @@ class DashboardWidgetsTest extends TestCase
         Rental $rental,
         float $amountDue,
         ?string $number = null,
-        ?\Carbon\Carbon $dueDate = null,
     ): Invoice {
         return Invoice::create([
             'rental_id' => $rental->id,
@@ -506,7 +508,6 @@ class DashboardWidgetsTest extends TestCase
             'period_start' => now()->startOfMonth(),
             'period_end' => now()->endOfMonth(),
             'issue_date' => now(),
-            'due_date' => $dueDate ?? now()->addDays(7),
             'payment_status' => InvoiceStatus::Pending,
         ]);
     }
@@ -556,7 +557,7 @@ class DashboardWidgetsTest extends TestCase
         PropertyUtility $utility,
         Rental $rental,
         float $amountUsed,
-        ?\Carbon\Carbon $readOn = null,
+        ?Carbon $readOn = null,
     ): UtilityUsage {
         return UtilityUsage::create([
             'property_utility_id' => $utility->id,

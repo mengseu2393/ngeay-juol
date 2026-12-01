@@ -148,6 +148,7 @@ Route::prefix('m2')->name('m2.')->middleware([
     Route::get('rooms/{unit}/service/{utility}', M2\Service::class)->name('service');
     Route::get('rooms/{unit}/edit', M2\EditRoom::class)->name('room.edit');
     Route::get('rooms/{unit}/tenant', M2\AddTenant::class)->name('room.add-tenant');
+    Route::get('rooms/{unit}/booking', M2\Booking::class)->name('booking');
     Route::get('rooms/{unit}/bill', M2\Bill::class)->name('bill');
     Route::get('rooms/{unit}/invoice', M2\CreateInvoice::class)->name('invoice.create');
     Route::get('tenants/{rental}', M2\Tenant::class)->name('tenant');

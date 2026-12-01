@@ -261,6 +261,14 @@ trait RunsLandlordSetup
     // Step 4 — rooms & prices
     // ---------------------------------------------------------------------
 
+    /** Whether the wizard's saved property is a whole house — one unit, one price, no room grid. */
+    public function isWholeHouse(int $propertyId): bool
+    {
+        $type = collect($this->properties)->firstWhere('id', $propertyId)['property_type'] ?? null;
+
+        return PropertyType::tryFrom((int) $type) === PropertyType::House;
+    }
+
     /** Build (or rebuild) a property's room grid: floors × rooms per floor at one default price. */
     public function generateRooms(int $propertyId): void
     {
@@ -307,6 +315,20 @@ trait RunsLandlordSetup
         $attributes = [];
 
         foreach ($this->ownedPropertyIds() as $propertyId) {
+            if ($this->isWholeHouse($propertyId)) {
+                // One rent for the one unit; saveRooms() turns it into a single-row grid.
+                $rules["rooms.{$propertyId}.price"] = ['required', 'numeric', 'min:0', 'max:9999999'];
+                $attributes["rooms.{$propertyId}.price"] = __('Rent per month');
+                $this->rooms[$propertyId]['grid'] = [[
+                    'id' => $this->rooms[$propertyId]['grid'][0]['id'] ?? null,
+                    'number' => $this->propertyName($propertyId),
+                    'floor' => '',
+                    'price' => $this->rooms[$propertyId]['price'] ?? 0,
+                ]];
+
+                continue;
+            }
+
             $rules["rooms.{$propertyId}.grid"] = ['required', 'array', 'min:1'];
             $rules["rooms.{$propertyId}.grid.*.number"] = ['required', 'string', 'max:50', 'distinct'];
             $rules["rooms.{$propertyId}.grid.*.price"] = ['required', 'numeric', 'min:0', 'max:9999999'];

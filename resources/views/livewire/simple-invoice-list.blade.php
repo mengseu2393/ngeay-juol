@@ -167,10 +167,6 @@
                     <p class="rw-sm-detail-value">{{ $invoice->invoice_number }}</p>
                 </div>
                 <div>
-                    <p class="rw-sm-detail-label">{{ __('Due date') }}</p>
-                    <p class="rw-sm-detail-value">{{ \App\Models\Invoice::displayDate($invoice->due_date, 'd M Y') }}</p>
-                </div>
-                <div>
                     <p class="rw-sm-detail-label">{{ __('Amount') }}</p>
                     <p class="rw-sm-detail-value">{{ \App\Support\Money::formatForRecord($invoice->amount_due, $invoice) }}</p>
                 </div>
@@ -193,7 +189,7 @@
                     data-download-url="{{ route('invoices.pdf', ['invoice' => $invoice->id, 'size' => '58mm']) }}"
                     data-filename="{{ \App\Services\InvoicePdfService::filename($invoice, 'pdf') }}"
                     data-share-download-url="{{ route('invoices.pdf', ['invoice' => $invoice->id]) }}"
-                    data-share-text="{{ __('Invoice :number — :room — :amount due :date', ['number' => $invoice->invoice_number, 'room' => $unit?->room_number ?? '—', 'amount' => \App\Support\Money::formatForRecord($balance, $invoice), 'date' => \App\Models\Invoice::displayDate($invoice->due_date, 'd M Y')]) }}"
+                    data-share-text="{{ __('Invoice :number — :room — :amount to pay', ['number' => $invoice->invoice_number, 'room' => $unit?->room_number ?? '—', 'amount' => \App\Support\Money::formatForRecord($balance, $invoice)]) }}"
                     class="rw-sm-btn-ghost flex-1 text-center flex items-center justify-center gap-1.5"
                     id="invoice-view-{{ $invoice->id }}"
                 >{{ __('View details') }}</button>

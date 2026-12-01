@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\PropertyType;
+use App\Enums\UnitStatus;
 use App\Models\Property;
 use App\Models\PropertySetting;
 use App\Models\PropertyUtility;
@@ -25,14 +26,14 @@ class PropertySetupServiceTest extends MobileTestCase
         $this->actingAs($landlord);
 
         $property = app(PropertySetupService::class)->create(
-            ['name' => '  Riverside  ', 'property_type' => PropertyType::House->value, 'city' => 'Phnom Penh', 'district' => '', 'currency' => 'KHR'],
+            ['name' => '  Riverside  ', 'property_type' => PropertyType::RoomRental->value, 'city' => 'Phnom Penh', 'district' => '', 'currency' => 'KHR'],
             ['Electricity' => '800', 'Water' => ''],
             ['floors' => 2, 'per_floor' => 3, 'price' => 150000],
         );
 
         $this->assertSame('Riverside', $property->name);
         $this->assertSame($landlord->id, $property->landlord_id);
-        $this->assertSame(PropertyType::House, $property->property_type);
+        $this->assertSame(PropertyType::RoomRental, $property->property_type);
         $this->assertNull($property->district);
         $this->assertSame('KHR', PropertySetting::where('property_id', $property->id)->value('currency'));
 
@@ -61,7 +62,6 @@ class PropertySetupServiceTest extends MobileTestCase
         $this->assertTrue($setting->monthly_billing_enabled);
         $this->assertTrue($setting->create_invoice_on_move_in);
         $this->assertSame('KHR', $setting->currency);
-        $this->assertSame(7, $setting->due_day_of_month);
     }
 
     /** Re-saving an existing property's currency must not switch its billing back on. */
@@ -149,5 +149,114 @@ class PropertySetupServiceTest extends MobileTestCase
         $this->assertNotNull(Unit::find($rented->id));
         $this->assertDatabaseHas('units', ['property_id' => $property->id, 'room_number' => '101']);
         $this->assertInstanceOf(Property::class, $property->fresh());
+    }
+
+    /**
+     * A whole house is let as ONE unit, so it bills ONE invoice a month. Whatever
+     * floors × rooms the form sent collapses to a single unit at the entered rent,
+     * and a second unit can never be added behind it.
+     */
+    public function test_a_whole_house_gets_exactly_one_unit_and_refuses_a_second(): void
+    {
+        $landlord = $this->landlord();
+        $this->actingAs($landlord);
+
+        $property = app(PropertySetupService::class)->create(
+            ['name' => 'Lake House', 'property_type' => PropertyType::House->value, 'currency' => 'USD'],
+            [],
+            ['floors' => 2, 'per_floor' => 3, 'price' => 900],
+        );
+
+        $units = Unit::where('property_id', $property->id)->get();
+        $this->assertCount(1, $units);
+        $this->assertSame('Lake House', $units->first()->room_number);
+        $this->assertSame('House', $units->first()->room_type);
+        $this->assertEquals(900, $units->first()->rent_amount);
+
+        $this->expectException(ValidationException::class);
+        Unit::create([
+            'property_id' => $property->id, 'landlord_id' => $landlord->id, 'room_number' => '2',
+            'rent_amount' => 1, 'rent_currency' => 'USD', 'status' => UnitStatus::Available,
+        ]);
+    }
+
+    public function test_a_property_with_several_rooms_cannot_become_a_whole_house(): void
+    {
+        $landlord = $this->landlord();
+        $this->actingAs($landlord);
+
+        $property = app(PropertySetupService::class)->create(
+            ['name' => 'Block', 'property_type' => PropertyType::RoomRental->value, 'currency' => 'USD'],
+            [],
+            ['floors' => 1, 'per_floor' => 3, 'price' => 100],
+        );
+
+        $this->expectException(ValidationException::class);
+        $property->update(['property_type' => PropertyType::House]);
+    }
+
+    public function test_filters_offer_only_whole_house_and_room_rental(): void
+    {
+        $this->assertSame(
+            [PropertyType::RoomRental->value, PropertyType::House->value],
+            array_keys(PropertyType::offeredOptions()),
+        );
+    }
+
+    /**
+     * The add-property screen lists Electricity and Water but lets the landlord drop
+     * one: a utility they remove is never created (not created-then-deleted), so a
+     * property with no water bill doesn't carry a $0 Water line.
+     */
+    public function test_create_makes_only_the_utilities_the_landlord_kept(): void
+    {
+        $landlord = $this->landlord();
+        $this->actingAs($landlord);
+
+        $property = app(PropertySetupService::class)->create(
+            ['name' => 'Dry Block', 'property_type' => PropertyType::RoomRental->value, 'currency' => 'USD'],
+            ['Electricity' => '1500'],
+        );
+
+        $utilities = PropertyUtility::where('property_id', $property->id)->pluck('rate', 'name');
+        $this->assertSame(['Electricity'], $utilities->keys()->all());
+        $this->assertEquals(1500, $utilities['Electricity']);
+
+        $none = app(PropertySetupService::class)->create(
+            ['name' => 'No Meters', 'property_type' => PropertyType::RoomRental->value, 'currency' => 'USD'],
+            [],
+        );
+        $this->assertSame(0, PropertyUtility::where('property_id', $none->id)->count());
+    }
+
+    /**
+     * A whole house with no rooms step (rooms switched off, or switched to the type
+     * later) must still get its one unit — otherwise there is nothing to rent out or
+     * invoice.
+     */
+    public function test_a_whole_house_always_has_its_unit_even_without_a_rooms_step(): void
+    {
+        $landlord = $this->landlord();
+        $this->actingAs($landlord);
+
+        $house = app(PropertySetupService::class)->create(
+            ['name' => 'Bare House', 'property_type' => PropertyType::House->value, 'currency' => 'USD'],
+            [],
+            null,
+        );
+
+        $this->assertSame(1, Unit::where('property_id', $house->id)->count());
+
+        // A room-rental property switched to Whole house (no rooms yet) gets its unit too.
+        $block = app(PropertySetupService::class)->create(
+            ['name' => 'Empty Block', 'property_type' => PropertyType::RoomRental->value, 'currency' => 'USD'],
+            [],
+            null,
+        );
+        $this->assertSame(0, Unit::where('property_id', $block->id)->count());
+
+        $block->update(['property_type' => PropertyType::House]);
+        app(PropertySetupService::class)->ensureWholeHouseUnit($block);
+        $this->assertSame(1, Unit::where('property_id', $block->id)->count());
     }
 }

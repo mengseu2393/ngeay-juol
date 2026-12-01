@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Enums\InvoiceStatus;
+use App\Enums\RentalStatus;
 use App\Models\Invoice;
+use App\Models\PropertySetting;
+use App\Models\Rental;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -16,7 +19,7 @@ use Illuminate\Support\Collection;
 class RoomDueService
 {
     /**
-     * @return Collection<int, array{unitId: int|null, room: string, tenant: ?string, balance: float, balanceUsd: float, invoices: int, oldest: ?Carbon, daysLate: int}> keyed by unit id
+     * @return Collection<int, array{unitId: int|null, room: string, tenant: ?string, balance: float, balanceUsd: float, invoices: int, oldest: ?Carbon}> keyed by unit id
      */
     public static function forProperty(int $propertyId): Collection
     {
@@ -47,20 +50,49 @@ class RoomDueService
         ])];
     }
 
+    /**
+     * Tenancies with no invoice issued yet this calendar month (cancelled ones don't
+     * count) — Home's "rooms still need this month's invoice" reminder. A tenant who
+     * moved in this month and got the move-in invoice is already billed. Properties
+     * whose "Invoice reminder" is off (/m2 Rent & move-in) are left out.
+     *
+     * @return Collection<int, Rental> each with its unit, ordered by property then room
+     */
+    public static function unbilledThisMonth(?int $propertyId = null, ?Carbon $today = null): Collection
+    {
+        $today ??= Carbon::today();
+        $from = $today->copy()->startOfMonth()->toDateString();
+        $to = $today->copy()->endOfMonth()->toDateString();
+
+        return Rental::query()
+            ->where('status', RentalStatus::Active->value)
+            ->when($propertyId, fn ($q) => $q->where('property_id', $propertyId))
+            ->whereNotIn('property_id', PropertySetting::query()->where('invoice_reminder_enabled', false)->select('property_id'))
+            ->whereDate('start_date', '<=', $to)
+            ->whereDoesntHave('invoices', fn ($q) => $q
+                ->whereBetween('issue_date', [$from, $to])
+                ->where('payment_status', '!=', InvoiceStatus::Cancelled->value))
+            ->with('unit')
+            ->get()
+            ->filter(fn (Rental $rental) => $rental->unit !== null)
+            ->sort(fn (Rental $a, Rental $b) => ($a->property_id <=> $b->property_id)
+                ?: strnatcasecmp((string) $a->unit->room_number, (string) $b->unit->room_number))
+            ->values();
+    }
+
     private static function build(?int $propertyId): Collection
     {
-        $today = today();
-
         return Invoice::query()
             ->when($propertyId, fn ($q) => $q->where('property_id', $propertyId))
-            ->whereIn('payment_status', [InvoiceStatus::Pending->value, InvoiceStatus::Partial->value, InvoiceStatus::Overdue->value])
+            ->whereIn('payment_status', [InvoiceStatus::Pending->value, InvoiceStatus::Partial->value])
             ->with('rental.unit')
-            ->orderBy('due_date')
+            ->orderBy('issue_date')
             ->get()
             ->filter(fn (Invoice $invoice) => (float) $invoice->balance > 0.009)
             ->groupBy(fn (Invoice $invoice) => $invoice->rental?->unit_id ?? 0)
-            ->map(function (Collection $group, $unitId) use ($today) {
-                $oldest = $group->min('due_date');
+            ->map(function (Collection $group, $unitId) {
+                // Invoices have no due date: "oldest" is when the longest-unpaid one was issued.
+                $oldest = $group->min('issue_date');
 
                 return [
                     'unitId' => (int) $unitId ?: null,
@@ -71,7 +103,6 @@ class RoomDueService
                     'balanceUsd' => round((float) $group->sum(fn (Invoice $invoice) => (float) $invoice->balance_usd), 2),
                     'invoices' => $group->count(),
                     'oldest' => $oldest,
-                    'daysLate' => $oldest && $oldest->lt($today) ? (int) $oldest->diffInDays($today) : 0,
                 ];
             })
             ->sortBy([['oldest', 'asc'], ['room', 'asc']]);

@@ -49,6 +49,18 @@
                     </div>
                 </div>
 
+                @if ($requiresFirstPayment)
+                    <h2 class="m2a-h">{{ __('First payment') }}</h2>
+                    <div class="m2a-card" id="m2-at-first-payment">
+                        <p class="m2-muted m2-sm" style="margin:0">{{ __('This property needs the first payment before the tenant moves in. A holding deposit already paid is counted.') }}</p>
+                        <div>
+                            <label for="m2-at-paid-now" class="m2-label">{{ __('Money received now') }} *</label>
+                            <input type="text" inputmode="decimal" id="m2-at-paid-now" wire:model="paidNow" class="m2-input">
+                            @error('paidNow')<p class="m2-err">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                @endif
+
                 @if ($meteredUtilities->isNotEmpty())
                     <div class="m2a-card" id="m2-at-readings">
                         <span class="m2-label">{{ __('Move-in meter readings') }} ({{ __('optional') }})</span>

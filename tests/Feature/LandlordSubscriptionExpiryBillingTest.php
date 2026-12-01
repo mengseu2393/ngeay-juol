@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contracts\Billing\PaymentGateway;
+use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PlanBillingModel;
 use App\Enums\PlanInterval;
@@ -185,13 +186,13 @@ class LandlordSubscriptionExpiryBillingTest extends TestCase
         ]);
 
         Carbon::setTestNow('2026-07-04 09:00:00');
-        $this->assertSame(\App\Enums\SubscriptionAccess::PastDue, SubscriptionService::effectiveAccess($landlord));
+        $this->assertSame(SubscriptionAccess::PastDue, SubscriptionService::effectiveAccess($landlord));
 
         Carbon::setTestNow('2026-07-10 09:00:00');
-        $this->assertSame(\App\Enums\SubscriptionAccess::ReadOnly, SubscriptionService::effectiveAccess($landlord));
+        $this->assertSame(SubscriptionAccess::ReadOnly, SubscriptionService::effectiveAccess($landlord));
 
         Carbon::setTestNow('2026-10-10 09:00:00');
-        $this->assertSame(\App\Enums\SubscriptionAccess::Revoked, SubscriptionService::effectiveAccess($landlord));
+        $this->assertSame(SubscriptionAccess::Revoked, SubscriptionService::effectiveAccess($landlord));
 
         Carbon::setTestNow();
     }
@@ -257,8 +258,7 @@ class LandlordSubscriptionExpiryBillingTest extends TestCase
             'period_start' => '2026-06-01',
             'period_end' => '2026-06-30',
             'issue_date' => '2026-06-01',
-            'due_date' => '2026-06-10',
-            'payment_status' => \App\Enums\InvoiceStatus::Pending,
+            'payment_status' => InvoiceStatus::Pending,
         ]);
 
         $this->actingAs($tenant);
@@ -377,7 +377,7 @@ class LandlordSubscriptionExpiryBillingTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $overrides
+     * @param  array<string, mixed>  $overrides
      */
     private function createSubscription(array $overrides = []): Subscription
     {

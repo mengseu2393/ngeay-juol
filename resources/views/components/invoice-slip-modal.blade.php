@@ -122,7 +122,6 @@
         .rw-defs { display: grid; grid-template-columns: auto auto; gap: .4rem 1.5rem; align-items: baseline; }
         .rw-defs dt { font-size: .72rem; color: var(--rw-muted); }
         .rw-defs dd { margin: 0; font-size: .8rem; font-weight: 600; color: var(--rw-ink); text-align: right; font-variant-numeric: tabular-nums; }
-        .rw-defs dd.due { color: var(--rw-emerald); font-weight: 700; }
 
         /* Line items */
         .rw-items { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
@@ -616,8 +615,6 @@
                     <dd>{{ $invoice->billingPeriodLabel() }}</dd>
                     <dt>{{ __('Issued Date') }}</dt>
                     <dd>{{ Invoice::displayDate($invoice->issue_date) }}</dd>
-                    <dt>{{ __('Due Date') }}</dt>
-                    <dd class="due">{{ Invoice::displayDate($invoice->due_date) }}</dd>
                 </dl>
             </div>
         </div>

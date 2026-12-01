@@ -9,6 +9,7 @@ use App\Services\SubscriptionService;
 use App\Support\ActiveProperty;
 use App\Support\LocationHelper;
 use App\Support\UtilityCatalog;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -67,6 +68,19 @@ class AddProperty extends Component
         }
     }
 
+    /** Drop a starter utility from this property — it is not created at all (add it back or add others later in Utility prices). */
+    public function removeUtility(string $name): void
+    {
+        unset($this->rates[$name]);
+    }
+
+    public function restoreUtility(string $name): void
+    {
+        if (in_array($name, array_column(DefaultPropertyUtilitiesService::defaults(), 'name'), true)) {
+            $this->rates[$name] ??= '';
+        }
+    }
+
     /** Reset the lower address levels when a parent changes (province → district → commune → village). */
     public function updated(string $property): void
     {
@@ -92,6 +106,13 @@ class AddProperty extends Component
             return;
         }
 
+        // A whole house is one unit: no floors × rooms grid, just one rent.
+        if ($this->isWholeHouse()) {
+            $this->floors = '1';
+            $this->perFloor = '1';
+            $this->withRooms = true;
+        }
+
         $this->validate([
             'name' => ['required', 'string', 'max:255'],
             'propertyType' => ['required', Rule::in(array_keys(PropertyType::pickerOptions()))],
@@ -114,7 +135,7 @@ class AddProperty extends Component
             'rates.*' => __('Price'),
             'floors' => __('Floors'),
             'perFloor' => __('Rooms per floor'),
-            'roomPrice' => __('Price per room'),
+            'roomPrice' => $this->isWholeHouse() ? __('Rent per month') : __('Price per room'),
         ]);
 
         try {
@@ -131,6 +152,7 @@ class AddProperty extends Component
                 ],
                 $this->rates,
                 $this->roomsToCreate(),
+                $this->extraUtilities(),
             );
         } catch (ValidationException $e) {
             // The plan's property / room limit (keyed `subscription`).
@@ -142,6 +164,21 @@ class AddProperty extends Component
         ActiveProperty::set($property->id);
 
         $this->redirect($this->createdUrl(), navigate: false);
+    }
+
+    protected function isWholeHouse(): bool
+    {
+        return PropertyType::tryFrom((int) $this->propertyType) === PropertyType::House;
+    }
+
+    /**
+     * Utilities beyond the starter two — none on /m.
+     *
+     * @return list<array{name: string, billing_type: int, unit_of_measure: string, rate: mixed}>
+     */
+    protected function extraUtilities(): array
+    {
+        return [];
     }
 
     /** The rooms create() makes: floors × rooms per floor at one price, or none. */
@@ -163,9 +200,8 @@ class AddProperty extends Component
         return view('livewire.mobile.add-property', [
             'propertyTypes' => PropertyType::pickerOptions(),
             'limitMessage' => $this->propertyLimitMessage(),
-            'utilities' => collect(DefaultPropertyUtilitiesService::defaults())->map(fn (array $utility) => $utility + [
-                'label' => UtilityCatalog::label($utility['name']),
-            ]),
+            'utilities' => $this->starterUtilities(fn (string $name) => array_key_exists($name, $this->rates)),
+            'removedUtilities' => $this->starterUtilities(fn (string $name) => ! array_key_exists($name, $this->rates)),
             'locations' => [
                 'city' => LocationHelper::getProvinces(),
                 'district' => LocationHelper::getDistricts($this->city ?: null),
@@ -173,6 +209,15 @@ class AddProperty extends Component
                 'village' => LocationHelper::getVillages($this->city ?: null, $this->district ?: null, $this->commune ?: null),
             ],
         ])->title(__('Add property'));
+    }
+
+    /** @return Collection<int, array<string, mixed>> the starter utilities passing $keep, with their label */
+    protected function starterUtilities(callable $keep)
+    {
+        return collect(DefaultPropertyUtilitiesService::defaults())
+            ->filter(fn (array $utility) => $keep($utility['name']))
+            ->map(fn (array $utility) => $utility + ['label' => UtilityCatalog::label($utility['name'])])
+            ->values();
     }
 
     /** The plan's "maximum properties" message when the landlord is already at it, so they know before typing. */

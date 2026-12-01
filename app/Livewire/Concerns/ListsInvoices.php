@@ -154,7 +154,6 @@ trait ListsInvoices
         match ($this->filter) {
             'unpaid' => $query->whereIn('payment_status', [
                 InvoiceStatus::Pending->value,
-                InvoiceStatus::Overdue->value,
                 InvoiceStatus::Partial->value,
             ]),
             'paid' => $query->where('payment_status', InvoiceStatus::Paid->value),

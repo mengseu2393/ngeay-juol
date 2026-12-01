@@ -138,7 +138,6 @@ abstract class MobileTestCase extends TestCase
             'period_start' => $issued->copy()->startOfMonth(),
             'period_end' => $issued->copy()->endOfMonth(),
             'issue_date' => $issued,
-            'due_date' => $issued->copy()->addDays(7),
             'payment_status' => $status,
         ]);
     }

@@ -39,7 +39,13 @@ class Money
         $currency = self::normalize($currency);
         $decimals ??= self::decimals($currency);
 
-        return self::symbol($currency).number_format((float) $value, $decimals);
+        // A minus goes before the symbol: -$5.00, not $-5.00 (a discount line on a bill).
+        $number = number_format((float) $value, $decimals);
+        if (str_starts_with($number, '-')) {
+            return '-'.self::symbol($currency).substr($number, 1);
+        }
+
+        return self::symbol($currency).$number;
     }
 
     /**

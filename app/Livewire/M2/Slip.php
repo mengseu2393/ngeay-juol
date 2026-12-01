@@ -35,17 +35,16 @@ class Slip extends Component
             return __('Invoice :number — :room — paid', ['number' => $invoice->invoice_number, 'room' => $room]);
         }
 
-        return __('Invoice :number — :room — :amount due :date', [
+        return __('Invoice :number — :room — :amount to pay', [
             'number' => $invoice->invoice_number,
             'room' => $room,
             'amount' => Money::formatForRecord($invoice->balance, $invoice),
-            'date' => Invoice::displayDate($invoice->due_date, 'd M Y'),
         ]);
     }
 
     public function render()
     {
-        $invoice = $this->invoice->load(['lines', 'rental.unit', 'property.settings']);
+        $invoice = $this->invoice->load(['lines', 'rental.unit', 'property.settings', 'booking.deductions']);
         $unit = $invoice->rental?->unit;
 
         return view('livewire.m2.slip', [

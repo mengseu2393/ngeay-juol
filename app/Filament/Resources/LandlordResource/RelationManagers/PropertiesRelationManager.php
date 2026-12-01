@@ -66,7 +66,7 @@ class PropertiesRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('created_at')->dateTime()->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                Tables\Filters\SelectFilter::make('property_type')->options(PropertyType::class),
+                Tables\Filters\SelectFilter::make('property_type')->options(PropertyType::offeredOptions()),
             ])
             ->actions([
                 Tables\Actions\Action::make('open')

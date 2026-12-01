@@ -9,6 +9,7 @@ use App\Models\PropertyUtility;
 use App\Models\Rental;
 use App\Models\Unit;
 use App\Models\UtilityUsage;
+use App\Services\BookingService;
 use App\Support\ActiveProperty;
 use App\Support\Money;
 use Livewire\Attributes\Layout;
@@ -77,7 +78,13 @@ class Room extends Component
             ? Invoice::query()->where('rental_id', $rental->id)->orderByDesc('issue_date')->orderByDesc('id')->first()
             : null;
 
+        $booking = app(BookingService::class)->openFor($unit);
+        // The button shows when the feature is on and the room can take (or already has) a booking.
+        $showBooking = $booking || (! $rental && BookingService::enabledFor($unit->property_id));
+
         return view('livewire.m2.room', [
+            'booking' => $booking,
+            'showBooking' => $showBooking,
             'unit' => $unit,
             'rental' => $rental,
             'meters' => $meters,

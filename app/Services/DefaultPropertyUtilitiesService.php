@@ -50,18 +50,24 @@ final class DefaultPropertyUtilitiesService
      * so deleting "Water" stays deleted — is left completely alone. That makes
      * this safe to call from every create path (and twice from the same one).
      *
+     * @param  ?list<string>  $only  create just these starter utilities by name (the add-property screen lets the landlord drop one); null = all
+     * @param  array<string, mixed>  $rates  price per starter utility name; a blank or missing one stays 0
      * @return Collection<int, PropertyUtility> the rows actually created
      */
-    public function seed(Property $property): Collection
+    public function seed(Property $property, ?array $only = null, array $rates = []): Collection
     {
         if ($property->propertyUtilities()->withTrashed()->exists()) {
             return new Collection;
         }
 
-        return DB::transaction(function () use ($property): Collection {
+        return DB::transaction(function () use ($property, $only, $rates): Collection {
             $created = new Collection;
 
             foreach (static::defaults() as $default) {
+                if ($only !== null && ! in_array($default['name'], $only, true)) {
+                    continue;
+                }
+
                 $created->push(PropertyUtility::create([
                     'property_id' => $property->getKey(),
                     // Explicit rather than left to BelongsToLandlord: platform
@@ -70,7 +76,7 @@ final class DefaultPropertyUtilitiesService
                     'name' => $default['name'],
                     'unit_of_measure' => $default['unit_of_measure'],
                     'billing_type' => $default['billing_type'],
-                    'rate' => 0,
+                    'rate' => filled($rates[$default['name']] ?? null) ? $rates[$default['name']] : 0,
                     'is_active' => true,
                 ]));
             }

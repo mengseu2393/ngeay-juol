@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\MoveInChargeType;
 use App\Models\Invoice;
 use App\Models\Rental;
 use Carbon\Carbon;
@@ -15,9 +16,11 @@ class MoveInPaymentRequestService
         return DB::transaction(function () use ($rental) {
             $rental->loadMissing('moveInRequirements');
             $existing = $rental->invoices()->where('notes', 'like', '%move-in payment request%')->first();
-            if ($existing) return $existing;
+            if ($existing) {
+                return $existing;
+            }
             $requirements = $rental->moveInRequirements->sortBy('id')->values();
-            $first = $requirements->firstWhere('charge_type', \App\Enums\MoveInChargeType::FirstPeriodRent);
+            $first = $requirements->firstWhere('charge_type', MoveInChargeType::FirstPeriodRent);
             $adhoc = $requirements->filter(fn ($r) => $r->id !== $first?->id)->map(fn ($r) => [
                 'description' => $r->name,
                 'amount' => $r->amount,
@@ -28,7 +31,7 @@ class MoveInPaymentRequestService
             $invoice = app(InvoiceBuilderService::class)->create([
                 'rental' => $rental, 'period_start' => $start,
                 'period_end' => $start->copy()->endOfMonth(), 'issue_date' => now(),
-                'due_date' => $start, 'include_rent' => $first !== null,
+                'include_rent' => $first !== null,
                 'is_first_invoice' => $first !== null, 'adhoc' => $adhoc, 'usages' => [],
                 'notes' => 'Move-in payment request',
             ]);
@@ -39,8 +42,11 @@ class MoveInPaymentRequestService
                 } else {
                     $requirement = $requirements->first(fn ($r) => $r->charge_type->value === $classification && ! $invoice->lines->where('rental_move_in_requirement_id', $r->id)->count());
                 }
-                if ($requirement) $line->update(['rental_move_in_requirement_id' => $requirement->id]);
+                if ($requirement) {
+                    $line->update(['rental_move_in_requirement_id' => $requirement->id]);
+                }
             }
+
             return $invoice->refresh();
         });
     }

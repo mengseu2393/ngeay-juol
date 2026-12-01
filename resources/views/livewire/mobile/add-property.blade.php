@@ -130,7 +130,7 @@
                 </label>
 
                 <div class="space-y-4" x-show="$wire.withRooms" x-cloak>
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-2 gap-3" x-show="$wire.propertyType != {{ \App\Enums\PropertyType::House->value }}">
                         <div>
                             <label for="rw-m-new-floors" class="{{ $label }}">{{ __('Floors') }}</label>
                             <input type="number" id="rw-m-new-floors" wire:model="floors" class="rw-m-input" inputmode="numeric" min="1" max="50" autocomplete="off">
@@ -144,7 +144,7 @@
                     </div>
 
                     <div>
-                        <label for="rw-m-new-room-price" class="{{ $label }}">{{ __('Price per room') }}</label>
+                        <label for="rw-m-new-room-price" class="{{ $label }}" x-text="$wire.propertyType == {{ \App\Enums\PropertyType::House->value }} ? @js(__('Rent per month')) : @js(__('Price per room'))">{{ __('Price per room') }}</label>
                         <div class="relative">
                             <span class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 font-semibold text-slate-400" aria-hidden="true" x-text="$wire.currency === 'KHR' ? '៛' : '$'">{{ Money::symbol($currency) }}</span>
                             <input type="text" id="rw-m-new-room-price" wire:model="roomPrice" class="rw-m-input pl-9" inputmode="decimal" autocomplete="off" enterkeyhint="done">
@@ -152,7 +152,7 @@
                         @error('roomPrice') <p class="{{ $error }}">{{ $message }}</p> @enderror
                     </div>
 
-                    <p class="rounded-xl bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" x-show="roomPreview" x-text="roomPreview" id="rw-m-new-room-preview"></p>
+                    <p class="rounded-xl bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" x-show="roomPreview && $wire.propertyType != {{ \App\Enums\PropertyType::House->value }}" x-text="roomPreview" id="rw-m-new-room-preview"></p>
                 </div>
             </div>
         </section>

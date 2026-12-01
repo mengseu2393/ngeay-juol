@@ -322,13 +322,6 @@ class PropertySettings extends Page implements HasForms
                         ])
                             ->columnSpanFull(),
 
-                        Forms\Components\TextInput::make('due_day_of_month')
-                            ->label(__('Due day of month'))
-                            ->numeric()->minValue(1)->maxValue(28)->default(7),
-                        Forms\Components\TextInput::make('invoice_due_days')
-                            ->label(__('Invoice Due Duration (Days)'))
-                            ->helperText(__('Number of days after the issue date before the invoice becomes overdue.'))
-                            ->numeric()->minValue(1)->default(7),
                         Forms\Components\TextInput::make('late_fee')
                             ->label(__('Late fee'))
                             ->numeric()

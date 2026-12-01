@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\InvoiceStatus;
+use App\Enums\RentalStatus;
 use App\Enums\UnitStatus;
 use App\Models\Invoice;
 use App\Models\Property;
+use App\Models\Rental;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\InvoicePdfService;
@@ -42,7 +44,7 @@ class InvoiceBatchPdfTest extends TestCase
         });
 
         $this->actingAs($landlord)
-            ->get(route('invoices.batch-pdf', ['ids' => $own->id . ',' . $foreign->id, 'mode' => 'stream']))
+            ->get(route('invoices.batch-pdf', ['ids' => $own->id.','.$foreign->id, 'mode' => 'stream']))
             ->assertSuccessful()
             ->assertHeader('Content-Type', 'application/pdf');
     }
@@ -81,7 +83,7 @@ class InvoiceBatchPdfTest extends TestCase
     /** @return array{0: User, 1: Invoice} */
     private function makeLandlordWithInvoice(string $tag): array
     {
-        $landlord = User::factory()->create(['email' => "batch-landlord-{$tag}-" . uniqid() . '@example.com']);
+        $landlord = User::factory()->create(['email' => "batch-landlord-{$tag}-".uniqid().'@example.com']);
         $landlord->assignRole('landlord');
 
         $property = Property::create(['landlord_id' => $landlord->id, 'name' => "Property {$tag}"]);
@@ -95,16 +97,16 @@ class InvoiceBatchPdfTest extends TestCase
             'status' => UnitStatus::Available,
         ]);
 
-        $tenant = User::factory()->create(['email' => "batch-tenant-{$tag}-" . uniqid() . '@example.com']);
+        $tenant = User::factory()->create(['email' => "batch-tenant-{$tag}-".uniqid().'@example.com']);
         $tenant->assignRole('tenant');
 
-        $rental = \App\Models\Rental::create([
+        $rental = Rental::create([
             'landlord_id' => $landlord->id,
             'tenant_id' => $tenant->id,
             'unit_id' => $unit->id,
             'monthly_rent' => 500,
             'security_deposit' => 0,
-            'status' => \App\Enums\RentalStatus::Active,
+            'status' => RentalStatus::Active,
             'start_date' => now()->startOfMonth()->toDateString(),
         ]);
 
@@ -118,7 +120,6 @@ class InvoiceBatchPdfTest extends TestCase
             'period_start' => now()->startOfMonth(),
             'period_end' => now()->endOfMonth(),
             'issue_date' => now(),
-            'due_date' => now()->addDays(7),
             'payment_status' => InvoiceStatus::Pending,
         ]);
 

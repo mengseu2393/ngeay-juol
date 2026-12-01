@@ -16,6 +16,9 @@
         {{-- The two things you do from a room: look at its bill, make a new one. --}}
         <div class="m2a-bar">
             <a href="{{ route('m2.bill', $unit) }}" wire:navigate id="m2-room-open-bill"><svg class="m2a-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.25v-2.6a3.4 3.4 0 0 0-3.4-3.4h-1.5A1.1 1.1 0 0 1 13.5 7.1v-1.5a3.4 3.4 0 0 0-3.4-3.4H8.25m0 12.8h7.5M8.25 18H12M10.5 2.25H5.6c-.6 0-1.1.5-1.1 1.1v17.3c0 .6.5 1.1 1.1 1.1h12.8c.6 0 1.1-.5 1.1-1.1V11.25a9 9 0 0 0-9-9Z"/></svg>{{ __('Bill') }}</a>
+            @if ($showBooking)
+                <a href="{{ route('m2.booking', $unit) }}" wire:navigate id="m2-room-open-booking"><svg class="m2a-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z"/></svg>{{ __('Holding deposit') }}</a>
+            @endif
             @if ($rental && $canCreateInvoice)
                 <a href="{{ route('m2.invoice.create', $unit) }}" wire:navigate id="m2-room-create-invoice"><svg class="m2a-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>{{ __('Create invoice') }}</a>
             @endif
@@ -48,6 +51,9 @@
             </div>
         @else
             <div class="m2a-empty" id="m2-room-vacant">{{ $unit->status === \App\Enums\UnitStatus::Available ? __('Vacant') : __('No tenant') }}</div>
+            @if ($booking)
+                <p class="m2-muted m2-sm" style="margin:0 4px" id="m2-room-booked">{{ __('Reserved by :name — :amount', ['name' => $booking->guest_name, 'amount' => $booking->format($booking->amount)]) }}</p>
+            @endif
             @if (! $canAddTenant && $unit->status !== \App\Enums\UnitStatus::Available)
                 <p class="m2-muted m2-sm" style="margin:0 4px" id="m2-room-not-available">{{ __('Room status: :status', ['status' => $unit->status->getLabel()]) }} — {{ __('This room is not available for a new tenant.') }}</p>
             @endif

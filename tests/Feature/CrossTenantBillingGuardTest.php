@@ -286,7 +286,6 @@ class CrossTenantBillingGuardTest extends TestCase
             ->set('data.rental_id', $rentalB->id)
             ->set('data.period_start', '2026-07-01')
             ->set('data.period_end', '2026-07-05')
-            ->set('data.due_date', '2026-07-12')
             ->call('create')
             ->assertForbidden();
 
@@ -311,7 +310,6 @@ class CrossTenantBillingGuardTest extends TestCase
             ])
             ->set('data.period_start', '2026-07-01')
             ->set('data.period_end', '2026-07-05')
-            ->set('data.due_date', '2026-07-12')
             ->call('create')
             ->assertHasNoFormErrors();
 
@@ -483,7 +481,6 @@ class CrossTenantBillingGuardTest extends TestCase
             'period_start' => '2026-07-01',
             'period_end' => '2026-07-05',
             'issue_date' => '2026-07-05',
-            'due_date' => '2026-07-12',
             'payment_status' => InvoiceStatus::Pending,
         ]);
 

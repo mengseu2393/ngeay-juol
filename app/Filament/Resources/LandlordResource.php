@@ -384,12 +384,7 @@ class LandlordResource extends Resource
                         ->badge()
                         ->color('gray')
                         ->state(fn (User $record): int => static::receivables($record)['open']),
-                    Infolists\Components\TextEntry::make('overdue_invoices')
-                        ->label(__('Overdue invoices'))
-                        ->badge()
-                        ->color(fn (User $record): string => static::receivables($record)['overdue'] > 0 ? 'danger' : 'gray')
-                        ->state(fn (User $record): int => static::receivables($record)['overdue']),
-                ])->columns(4),
+                ])->columns(3),
         ]);
     }
 
@@ -430,7 +425,7 @@ class LandlordResource extends Resource
      * `amount_paid` are the legacy fallback that Invoice::resolvePaymentStatus()
      * uses for rows written before the twin-currency columns existed.
      *
-     * @return array{usd: float, khr: float, open: int, overdue: int}
+     * @return array{usd: float, khr: float, open: int}
      */
     public static function receivables(User $record): array
     {
@@ -442,7 +437,6 @@ class LandlordResource extends Resource
                 InvoiceStatus::Cancelled->value,
             ])
             ->selectRaw('COUNT(*) as open_count')
-            ->selectRaw('SUM(CASE WHEN payment_status = ? THEN 1 ELSE 0 END) as overdue_count', [InvoiceStatus::Overdue->value])
             ->selectRaw('SUM(COALESCE(total_usd, amount_due) - COALESCE(paid_usd, amount_paid)) as outstanding_usd')
             ->selectRaw('SUM(COALESCE(total_khr, 0) - COALESCE(paid_khr, 0)) as outstanding_khr')
             // toBase(): hydrating an Invoice would route `balance_*`-shaped aliases
@@ -454,7 +448,6 @@ class LandlordResource extends Resource
             'usd' => max(0.0, round((float) ($row->outstanding_usd ?? 0), 2)),
             'khr' => max(0.0, round((float) ($row->outstanding_khr ?? 0))),
             'open' => (int) ($row->open_count ?? 0),
-            'overdue' => (int) ($row->overdue_count ?? 0),
         ];
     }
 

@@ -311,10 +311,6 @@ class MoveOutService
             }
         }
 
-        if ($setting?->invoice_due_days) {
-            $params['due_date'] = $moveOutDate->copy()->addDays((int) $setting->invoice_due_days);
-        }
-
         return app(InvoiceBuilderService::class)->create($params);
     }
 

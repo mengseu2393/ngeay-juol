@@ -18,8 +18,8 @@ enum InvoiceStatus: int implements HasColor, HasLabel
     {
         return match ($this) {
             self::Draft => __('Draft'),
-            self::Pending => __('Pending'),
-            self::Partial => __('Partially Paid'),
+            self::Pending => __('Unpaid'),         // nothing paid yet
+            self::Partial => __('Partly paid'),
             self::Paid => __('Paid'),
             self::Overdue => __('Overdue'),
             self::Cancelled => __('Cancelled'),
@@ -44,10 +44,16 @@ enum InvoiceStatus: int implements HasColor, HasLabel
         return in_array($this, [self::Paid, self::Cancelled], true);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Statuses a user can pick. Overdue is kept as a case for old rows only: invoices
+     * have no due date, so nothing becomes overdue and it is never offered.
+     *
+     * @return array<int, string>
+     */
     public static function options(): array
     {
         return collect(self::cases())
+            ->reject(fn (self $case) => $case === self::Overdue)
             ->mapWithKeys(fn (self $case) => [$case->value => $case->getLabel()])
             ->all();
     }

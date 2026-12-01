@@ -39,6 +39,28 @@ class MobileAddPropertyTest extends MobileTestCase
             ->assertDontSee('/app/', false);
     }
 
+    /** A whole house is one unit at one rent — the floors × rooms fields don't apply. */
+    public function test_a_whole_house_creates_a_single_unit(): void
+    {
+        $landlord = $this->landlord();
+        $this->signIn($landlord, $this->property($landlord, 'Existing House'));
+
+        Livewire::test(AddProperty::class)
+            ->set('name', 'Lake House')
+            ->set('propertyType', PropertyType::House->value)
+            ->set('currency', 'USD')
+            ->set('withRooms', true)
+            ->set('floors', '3')
+            ->set('perFloor', '4')
+            ->set('roomPrice', '800')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $property = Property::where('name', 'Lake House')->firstOrFail();
+        $this->assertSame(1, Unit::where('property_id', $property->id)->count());
+        $this->assertEquals(800, Unit::where('property_id', $property->id)->value('rent_amount'));
+    }
+
     public function test_it_creates_the_property_with_utilities_and_rooms_and_makes_it_active(): void
     {
         $landlord = $this->landlord();
@@ -47,7 +69,7 @@ class MobileAddPropertyTest extends MobileTestCase
 
         Livewire::test(AddProperty::class)
             ->set('name', 'New Tower')
-            ->set('propertyType', PropertyType::House->value)
+            ->set('propertyType', PropertyType::RoomRental->value)
             ->set('currency', 'KHR')
             ->set('city', 'Phnom Penh')
             ->set('rates.Electricity', '1000')

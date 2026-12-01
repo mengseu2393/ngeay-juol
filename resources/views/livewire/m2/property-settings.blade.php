@@ -1,5 +1,4 @@
 @php
-    use App\Enums\FirstMonthBillingMode;
     use App\Services\MeterUtilities;
     use App\Services\OpeningReadingService;
     use App\Support\UtilityCatalog;
@@ -7,12 +6,6 @@
     $chev = '<svg class="m2a-chev" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>';
     $optional = '<span class="m2a-opt">('.e(__('optional')).')</span>';
     $back = $section ? route('m2.property') : route('m2.settings');
-    // The plan's short first-month names (the enum's labels carry an explanation in brackets).
-    $modeShort = [
-        FirstMonthBillingMode::Prorated->value => __('Prorated'),
-        FirstMonthBillingMode::FullMonth->value => __('Full month'),
-        FirstMonthBillingMode::HalfMonth->value => __('Half month'),
-    ];
 @endphp
 
 <div id="m2-property-settings" class="m2a" data-section="{{ $section ?? 'hub' }}">
@@ -33,14 +26,8 @@
                 $place = collect([$property->property_type?->getLabel(), $property->city])->filter()->implode(' · ');
                 $billingHint = collect([
                     $setting->currency ?: 'USD',
-                    $setting->due_day_of_month ? __('due on the :day', ['day' => $setting->due_day_of_month]) : null,
-                    $setting->invoice_due_days ? __(':count days to pay', ['count' => $setting->invoice_due_days]) : null,
                 ])->filter()->implode(' · ');
-                $mode = $setting->first_month_billing_mode ?? FirstMonthBillingMode::FullMonth;
-                $moveInHint = collect([
-                    filled($setting->move_in_preset) ? ($presets[$setting->move_in_preset] ?? $setting->move_in_preset) : null,
-                    $modeShort[$mode->value] ?? $mode->getLabel(),
-                ])->filter()->implode(' · ');
+                $moveInHint = __('Invoice on move-in').': '.($setting->create_invoice_on_move_in ? __('On') : __('Off'));
                 $contactHint = collect([
                     filled($setting->caretaker_name) ? __('Caretaker :name', ['name' => $setting->caretaker_name]) : null,
                     $setting->caretaker_phone ?: null,
@@ -67,17 +54,12 @@
                 <a href="{{ route('m2.property.section', 'details') }}" wire:navigate class="m2a-row" id="m2-prop-open-details">
                     <span class="m2a-t"><b>{{ __('Property details') }}</b><span class="m2-trunc">{{ __('Name, type, address') }}</span></span>{!! $chev !!}
                 </a>
-                <a href="{{ route('m2.property.section', 'billing') }}" wire:navigate class="m2a-row" id="m2-prop-open-billing">
-                    <span class="m2a-t"><b>{{ __('Billing') }}</b><span class="m2-trunc">{{ $billingHint }}</span></span>
-                    @if ($setting->monthly_billing_enabled)
-                        <span class="m2a-chip is-ok" id="m2-prop-billing-on">{{ __('On') }}</span>
-                    @else
-                        <span class="m2a-chip is-idle" id="m2-prop-billing-off">{{ __('Off') }}</span>
-                    @endif
+                <a href="{{ route('m2.property.section', 'move-in') }}" wire:navigate class="m2a-row" id="m2-prop-open-move-in">
+                    <span class="m2a-t"><b>{{ __('Rent & move-in') }}</b><span class="m2-trunc">{{ $moveInHint }}</span></span>
                     {!! $chev !!}
                 </a>
-                <a href="{{ route('m2.property.section', 'move-in') }}" wire:navigate class="m2a-row" id="m2-prop-open-move-in">
-                    <span class="m2a-t"><b>{{ __('Move-in rules') }}</b><span class="m2-trunc">{{ $moveInHint }}</span></span>{!! $chev !!}
+                <a href="{{ route('m2.property.section', 'billing') }}" wire:navigate class="m2a-row" id="m2-prop-open-billing">
+                    <span class="m2a-t"><b>{{ __('Billing') }}</b><span class="m2-trunc">{{ $billingHint }}</span></span>{!! $chev !!}
                 </a>
                 <a href="{{ route('m2.property.section', 'contacts') }}" wire:navigate class="m2a-row" id="m2-prop-open-contacts">
                     <span class="m2a-t"><b>{{ __('Contacts & property info') }}</b><span class="m2-trunc">{{ $contactHint ?: __('Not set') }}</span></span>{!! $chev !!}
@@ -160,13 +142,6 @@
 
         {{-- ════════ Billing ════════ --}}
         @elseif ($section === 'billing')
-            <div class="m2a-list">
-                <label class="m2a-row" for="m2-prop-monthly" x-data="{ on: @js((bool) $setting->monthly_billing_enabled) }" wire:key="m2-prop-monthly-{{ (int) $setting->monthly_billing_enabled }}">
-                    <span class="m2a-t"><b>{{ __('Monthly billing') }}</b><span>{{ __('Bills each room once a month') }}</span></span>
-                    <input type="checkbox" role="switch" class="m2a-sw" id="m2-prop-monthly" x-model="on" x-on:change="$wire.setMonthlyBilling(on).then((ok) => { if (! ok) on = ! on })">
-                </label>
-            </div>
-
             <form wire:submit="saveBilling" novalidate id="m2-prop-billing-form" class="m2a-stack">
                 <div class="m2a-card">
                     <div>
@@ -184,24 +159,8 @@
                             <input type="text" id="m2-prop-prefix" wire:model="billing.invoice_prefix" class="m2-input" autocomplete="off" autocapitalize="characters" placeholder="{{ __('e.g. RIV') }}">
                             @error('billing.invoice_prefix') <p class="m2-err">{{ $message }}</p> @enderror
                         </div>
-                        <div>
-                            <label for="m2-prop-due-day" class="m2-label">{{ __('Due day of month') }}</label>
-                            <input type="number" id="m2-prop-due-day" wire:model="billing.due_day_of_month" class="m2-input" inputmode="numeric" min="1" max="28" autocomplete="off">
-                            @error('billing.due_day_of_month') <p class="m2-err">{{ $message }}</p> @enderror
-                        </div>
                     </div>
-                    <div class="m2a-two">
-                        <div>
-                            <label for="m2-prop-due-days" class="m2-label">{{ __('Days to pay') }}</label>
-                            <input type="number" id="m2-prop-due-days" wire:model="billing.invoice_due_days" class="m2-input" inputmode="numeric" min="1" autocomplete="off">
-                            @error('billing.invoice_due_days') <p class="m2-err">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
-                            <label for="m2-prop-late-fee" class="m2-label">{{ __('Late fee') }}</label>
-                            <input type="text" id="m2-prop-late-fee" wire:model="billing.late_fee" class="m2-input" inputmode="decimal" autocomplete="off" placeholder="0">
-                            @error('billing.late_fee') <p class="m2-err">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
+                    {{-- No late fee in /m2: it was never added to a bill (and bills have no due date). --}}
                 </div>
 
                 <h2 class="m2a-h">{{ __('Exchange rate') }}</h2>
@@ -230,54 +189,18 @@
         {{-- ════════ Move-in rules ════════ --}}
         @elseif ($section === 'move-in')
             <form wire:submit="saveMoveIn" novalidate id="m2-prop-move-in-form" class="m2a-stack">
-                <div class="m2a-card">
-                    <div>
-                        <span class="m2-label" id="m2-prop-preset-label">{{ __('Requirements') }}</span>
-                        <div class="m2-pills" role="radiogroup" aria-labelledby="m2-prop-preset-label">
-                            @foreach ($presets as $value => $name)
-                                <label class="m2-pill"><input type="radio" class="m2-sr" wire:model="moveIn.move_in_preset" value="{{ $value }}" id="m2-prop-preset-{{ $value }}">{{ $name }}</label>
-                            @endforeach
-                        </div>
-                        @error('moveIn.move_in_preset') <p class="m2-err">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label for="m2-prop-deposit" class="m2-label">{{ __('Security deposit') }}</label>
-                        <select id="m2-prop-deposit" wire:model="moveIn.upfront_deposit_months" class="m2-input">
-                            @foreach ($depositMonths as $value => $name)
-                                <option value="{{ $value }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
-                        @error('moveIn.upfront_deposit_months') <p class="m2-err">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-
-                <h2 class="m2a-h">{{ __('First month') }}</h2>
-                <div class="m2a-card">
-                    <div>
-                        <span class="m2-label" id="m2-prop-mode-label">{{ __('First-month billing mode') }}</span>
-                        <div class="m2-pills" role="radiogroup" aria-labelledby="m2-prop-mode-label">
-                            @foreach ($modeShort as $value => $name)
-                                <label class="m2-pill" title="{{ $billingModes[$value] ?? $name }}"><input type="radio" class="m2-sr" wire:model="moveIn.first_month_billing_mode" value="{{ $value }}" id="m2-prop-mode-{{ $value }}">{{ $name }}</label>
-                            @endforeach
-                        </div>
-                        @error('moveIn.first_month_billing_mode') <p class="m2-err">{{ $message }}</p> @enderror
-                    </div>
-                    {{-- The cutoff only counts for half-month billing (the parent saves it only then). --}}
-                    <div x-show="$wire.moveIn.first_month_billing_mode === @js(FirstMonthBillingMode::HalfMonth->value)" x-cloak id="m2-prop-cutoff-box">
-                        <label for="m2-prop-cutoff" class="m2-label">{{ __('Half-month cutoff day') }}</label>
-                        <input type="number" id="m2-prop-cutoff" wire:model="moveIn.proration_cutoff_day" class="m2-input" inputmode="numeric" min="1" max="28" autocomplete="off">
-                        @error('moveIn.proration_cutoff_day') <p class="m2-err">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-
                 <div class="m2a-list">
-                    <label class="m2a-row" for="m2-prop-invoice-on-move-in">
-                        <span class="m2a-t"><b>{{ __('Invoice on move-in') }}</b><span>{{ __('Create the first bill when a tenant moves in') }}</span></span>
-                        <input type="checkbox" role="switch" class="m2a-sw" wire:model="moveIn.create_invoice_on_move_in" id="m2-prop-invoice-on-move-in">
+                    <label class="m2a-row" for="m2-prop-reminder">
+                        <span class="m2a-t"><b>{{ __('Invoice reminder') }}</b><span>{{ __('Shows on Home which rooms still need this month\'s invoice') }}</span></span>
+                        <input type="checkbox" role="switch" class="m2a-sw" id="m2-prop-reminder" wire:model="moveIn.invoice_reminder_enabled">
                     </label>
-                    <label class="m2a-row" for="m2-prop-first-upfront">
-                        <span class="m2a-t"><b>{{ __('First month paid before move-in') }}</b></span>
-                        <input type="checkbox" role="switch" class="m2a-sw" wire:model="moveIn.require_first_month_upfront" id="m2-prop-first-upfront">
+                    <label class="m2a-row" for="m2-prop-booking">
+                        <span class="m2a-t"><b>{{ __('Holding deposit') }}</b><span>{{ __('Take money to hold a room. It becomes the deposit and is given back when the tenant leaves.') }}</span></span>
+                        <input type="checkbox" role="switch" class="m2a-sw" id="m2-prop-booking" wire:model="moveIn.booking_enabled">
+                    </label>
+                    <label class="m2a-row" for="m2-prop-move-in-invoice">
+                        <span class="m2a-t"><b>{{ __('Invoice on move-in') }}</b><span>{{ __('Makes the first invoice, one whole month, when a tenant moves in') }}</span></span>
+                        <input type="checkbox" role="switch" class="m2a-sw" id="m2-prop-move-in-invoice" wire:model="moveIn.create_invoice_on_move_in">
                     </label>
                 </div>
 

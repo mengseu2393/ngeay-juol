@@ -21,7 +21,6 @@ use App\Notifications\InvoiceGeneratedNotification;
 use App\Notifications\MaintenanceMessagePostedNotification;
 use App\Notifications\MaintenanceRequestCreatedNotification;
 use App\Notifications\MaintenanceStatusChangedNotification;
-use App\Notifications\InvoiceOverdueNotification;
 use App\Notifications\PaymentRecordedNotification;
 use App\Notifications\SubscriptionExpiringSoonNotification;
 use App\Notifications\SubscriptionPastDueNotification;
@@ -123,33 +122,6 @@ class NotificationSystemTest extends TestCase
             ->first();
 
         $this->assertEquals($payment->id, $paymentNotification->data['payment_id']);
-    }
-
-    public function test_overdue_invoice_command_notifies_tenant_once_per_day(): void
-    {
-        Carbon::setTestNow('2026-07-10 09:00:00');
-
-        $invoice = $this->createInvoice([
-            'due_date' => '2026-07-07',
-            'payment_status' => InvoiceStatus::Pending,
-        ]);
-
-        Artisan::call('invoices:notify-overdue');
-        Artisan::call('invoices:notify-overdue');
-
-        $this->assertDatabaseHas('notifications', [
-            'type' => InvoiceOverdueNotification::class,
-            'notifiable_type' => $this->tenant->getMorphClass(),
-            'notifiable_id' => $this->tenant->id,
-        ]);
-
-        $this->assertEquals(1, $this->tenant->notifications()
-            ->where('type', InvoiceOverdueNotification::class)
-            ->count());
-        $this->assertEquals($invoice->id, $this->tenant->notifications()
-            ->where('type', InvoiceOverdueNotification::class)
-            ->first()
-            ->data['invoice_id']);
     }
 
     public function test_maintenance_request_and_status_updates_notify_right_users(): void
@@ -285,7 +257,6 @@ class NotificationSystemTest extends TestCase
             'period_start' => '2026-07-01',
             'period_end' => '2026-07-31',
             'issue_date' => '2026-07-01',
-            'due_date' => '2026-07-07',
             'payment_status' => InvoiceStatus::Pending,
         ], $overrides));
     }

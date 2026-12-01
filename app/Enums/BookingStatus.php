@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Enums;
+
+use Filament\Support\Contracts\HasColor;
+use Filament\Support\Contracts\HasLabel;
+
+/**
+ * Held      — money taken to keep a room; the tenant has not moved in yet.
+ * MovedIn   — the tenant moved in; the money is now their deposit, held until move-out.
+ * Cancelled — the tenant never moved in; the money was settled (refund minus deductions).
+ * Settled   — the tenancy ended; the money was settled.
+ */
+enum BookingStatus: int implements HasColor, HasLabel
+{
+    case Held = 1;
+    case MovedIn = 2;
+    case Cancelled = 3;
+    case Settled = 4;
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::Held => __('Reserved'),
+            self::MovedIn => __('Held as deposit'),
+            self::Cancelled => __('Cancelled'),
+            self::Settled => __('Settled'),
+        };
+    }
+
+    public function getColor(): string
+    {
+        return match ($this) {
+            self::Held => 'warning',
+            self::MovedIn => 'info',
+            self::Cancelled => 'gray',
+            self::Settled => 'success',
+        };
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this, [self::Held, self::MovedIn], true);
+    }
+
+    /** @return array<int, string> */
+    public static function options(): array
+    {
+        return collect(self::cases())
+            ->mapWithKeys(fn (self $case) => [$case->value => $case->getLabel()])
+            ->all();
+    }
+}

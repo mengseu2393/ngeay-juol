@@ -19,7 +19,6 @@
                     <small>{{ __('Total owed') }}</small>
                     <b class="m2-num">{{ Money::format($owed, $currency) }}</b>
                 </div>
-                @if ($late > 0)<span class="m2a-chip is-late">{{ __(':count late', ['count' => $late]) }}</span>@endif
             </div>
         @endif
 
@@ -30,8 +29,7 @@
                 @foreach ($rooms as $room)
                     @php
                         $owing = $due->get($room->id);
-                        $isLate = ($owing['daysLate'] ?? 0) > 0;
-                        $state = $owing ? ($isLate ? 'is-late' : 'is-soon') : ($room->activeRental?->bills_count ? 'is-ok' : 'is-idle');
+                        $state = $owing ? 'is-soon' : ($room->activeRental?->bills_count ? 'is-ok' : 'is-idle');
                     @endphp
                     <a href="{{ route('m2.dashboard.room', $room) }}" wire:navigate class="m2a-row" wire:key="m2-dash-room-{{ $room->id }}" id="m2-dash-room-{{ $room->id }}">
                         <span class="m2a-dot {{ $state }}"></span>
@@ -42,7 +40,7 @@
                         <span class="m2a-r">
                             @if ($owing)
                                 <b class="m2-num">{{ Money::format($owing['balance'], $currency) }}</b>
-                                <span class="{{ $isLate ? 'is-late' : '' }}">{{ $isLate ? __(':days days late', ['days' => $owing['daysLate']]) : __('Due :date', ['date' => $owing['oldest']?->translatedFormat('d M')]) }}</span>
+                                <span>{{ __('Billed :date', ['date' => $owing['oldest']?->translatedFormat('d M')]) }}</span>
                             @elseif ($room->activeRental?->bills_count)
                                 <span class="m2a-chip is-ok">{{ __('Paid up') }}</span>
                             @elseif ($room->activeRental)

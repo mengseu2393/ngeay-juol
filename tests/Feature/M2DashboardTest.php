@@ -99,7 +99,6 @@ class M2DashboardTest extends M2TestCase
         Livewire::test(DashboardProperty::class, ['property' => $property])
             ->assertViewHas('rooms', fn ($rooms) => $rooms->pluck('room_number')->all() === ['A-2', 'A-1', 'A-3'])
             ->assertViewHas('owed', 300.0)
-            ->assertViewHas('late', 1)
             ->assertSee('m2-dash-room-'.$owes->unit_id, false);
     }
 

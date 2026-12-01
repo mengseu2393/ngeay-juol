@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PropertyResource\Pages;
 
 use App\Filament\Resources\PropertyResource;
 use App\Services\DefaultPropertyUtilitiesService;
+use App\Services\PropertySetupService;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -18,6 +19,7 @@ class CreateProperty extends CreateRecord
     protected function afterCreate(): void
     {
         $created = app(DefaultPropertyUtilitiesService::class)->seed($this->getRecord());
+        app(PropertySetupService::class)->ensureWholeHouseUnit($this->getRecord());
 
         if ($created->isEmpty()) {
             return;
