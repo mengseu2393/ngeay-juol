@@ -6,7 +6,6 @@ use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ClientErrorController;
 use App\Http\Controllers\InvoiceDocumentController;
 use App\Http\Controllers\ManifestController;
-use App\Http\Controllers\OpsMigrateController;
 use App\Http\Controllers\PaymentReceiptController;
 use App\Http\Controllers\TenantPortalController;
 use App\Http\Controllers\UtilityExportController;
