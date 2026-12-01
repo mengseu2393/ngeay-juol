@@ -90,7 +90,6 @@ class GenerateRentInvoicesUtilityBillingTest extends TestCase
             'period_start' => '2026-06-01',
             'period_end' => '2026-06-30',
             'issue_date' => '2026-06-01',
-            'due_date' => '2026-06-08',
         ]);
         $existingInvoice->lines()->create([
             'line_type' => InvoiceLineType::Utility,

@@ -38,7 +38,6 @@ class TenantInvoiceViewTest extends TestCase
             'period_start' => '2026-07-01',
             'period_end' => '2026-07-31',
             'issue_date' => '2026-07-15',
-            'due_date' => '2026-07-31',
             'payment_status' => InvoiceStatus::Pending,
         ]);
 
@@ -47,7 +46,7 @@ class TenantInvoiceViewTest extends TestCase
             ->assertStatus(200)
             ->assertSee($invoice->invoice_number)
             ->assertSee($property->name)
-            ->assertSee(__('Room') . ' 101')
+            ->assertSee(__('Room').' 101')
             ->assertSee(__('Bill to'))
             ->assertSee($tenant->name);
     }
@@ -67,7 +66,6 @@ class TenantInvoiceViewTest extends TestCase
             'period_start' => '2026-07-01',
             'period_end' => '2026-07-31',
             'issue_date' => '2026-07-15',
-            'due_date' => '2026-07-31',
             'payment_status' => InvoiceStatus::Pending,
         ]);
 
@@ -90,7 +88,6 @@ class TenantInvoiceViewTest extends TestCase
             'period_start' => '2026-07-01',
             'period_end' => '2026-07-31',
             'issue_date' => '2026-07-15',
-            'due_date' => '2026-07-31',
             'payment_status' => InvoiceStatus::Pending,
         ]);
 
@@ -196,7 +193,6 @@ class TenantInvoiceViewTest extends TestCase
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-31',
             'issue_date' => '2026-01-15',
-            'due_date' => '2026-01-31',
             'payment_status' => InvoiceStatus::Pending,
         ]);
 
@@ -222,7 +218,6 @@ class TenantInvoiceViewTest extends TestCase
             'period_start' => '2026-07-01',
             'period_end' => '2026-07-31',
             'issue_date' => '2026-07-15',
-            'due_date' => '2026-07-31',
             'payment_status' => InvoiceStatus::Pending,
         ]);
 
@@ -296,7 +291,6 @@ class TenantInvoiceViewTest extends TestCase
             'period_start' => '2026-07-01',
             'period_end' => '2026-07-31',
             'issue_date' => '2026-07-15',
-            'due_date' => '2026-07-31',
             'payment_status' => InvoiceStatus::Pending,
         ]);
 

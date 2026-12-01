@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\MediaLibrary\HasMedia;
@@ -61,6 +62,24 @@ class Property extends Model implements HasMedia
                 SubscriptionService::assertWithinPropertyCap($landlord);
             }
         });
+
+        // A whole house is let as ONE unit (one tenancy, one invoice a month), so a
+        // property already split into rooms can't be turned into one.
+        static::updating(function (Property $property) {
+            if ($property->isDirty('property_type')
+                && $property->isWholeHouse()
+                && $property->units()->count() > 1) {
+                throw ValidationException::withMessages([
+                    'property_type' => __('This property already has several rooms, so it cannot be a whole house.'),
+                ]);
+            }
+        });
+    }
+
+    /** Let as one unit to one tenant, billed with a single invoice. */
+    public function isWholeHouse(): bool
+    {
+        return $this->property_type === PropertyType::House;
     }
 
     public function registerMediaCollections(): void

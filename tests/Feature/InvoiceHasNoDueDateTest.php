@@ -18,14 +18,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * WHY: the first invoice auto-created on move-in took its due date from the tenancy's
- * start month + due_day_of_month and only checked it against the start date. A tenancy
- * entered late (start Nov 1, typed in on Nov 8) got "due Nov 7, issued Nov 8" — overdue
- * the moment it existed. Separately, Invoice::resolvePaymentStatus() turned any unpaid
- * invoice overdue after its due date, even one with nothing owed ($0 rent), so a $0.00
- * invoice showed as overdue. Both were seen on real data in the Vercel test deploy.
+ * WHY: invoices no longer carry a due date (owner decision: whole-house and room-rental
+ * invoices alike). Before, an unpaid invoice turned Overdue once its due date passed —
+ * and a tenancy entered late got a due date before its own issue date, so it was
+ * "overdue the moment it existed". With no due date there is nothing to be late for:
+ * an unpaid invoice is Pending (or Partial once something is paid), never Overdue, and a
+ * $0 invoice is simply settled. This pins that the move-in invoice is created with no
+ * due date and that no amount of elapsed time flips it.
  */
-class MoveInInvoiceDueDateTest extends TestCase
+class InvoiceHasNoDueDateTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -45,47 +46,40 @@ class MoveInInvoiceDueDateTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_a_tenancy_entered_after_its_due_day_gets_a_due_date_after_today(): void
+    public function test_a_move_in_invoice_has_no_due_date_and_is_pending(): void
     {
         $invoice = $this->moveIn(rent: 40, startDate: '2026-11-01');
 
-        $this->assertSame('2026-11-08', $invoice->issue_date->toDateString());
-        $this->assertSame('2026-11-15', $invoice->due_date->toDateString(), 'today + invoice_due_days (7)');
+        $this->assertNull($invoice->due_date);
         $this->assertSame(InvoiceStatus::Pending, $invoice->payment_status);
     }
 
-    public function test_a_tenancy_entered_before_its_due_day_keeps_the_due_day_of_month(): void
+    public function test_an_unpaid_invoice_never_goes_overdue_however_long_it_waits(): void
     {
-        Carbon::setTestNow('2026-11-03 10:00:00');
-
         $invoice = $this->moveIn(rent: 40, startDate: '2026-11-01');
 
-        $this->assertSame('2026-11-07', $invoice->due_date->toDateString());
-        $this->assertSame(InvoiceStatus::Pending, $invoice->payment_status);
+        Carbon::setTestNow('2027-11-08 10:00:00');
+        $invoice->recalculateFromLedger();
+
+        $this->assertSame(InvoiceStatus::Pending, $invoice->refresh()->payment_status);
     }
 
-    public function test_a_zero_total_invoice_is_settled_and_never_overdue(): void
+    public function test_a_zero_total_invoice_is_settled(): void
     {
         $invoice = $this->moveIn(rent: 0, startDate: '2026-11-01');
 
         $this->assertSame(0.0, (float) $invoice->amount_due);
         $this->assertSame(InvoiceStatus::Paid, $invoice->payment_status);
 
-        // Well past the due date, a recalculation must still not flip it to Overdue.
         Carbon::setTestNow('2026-12-31 10:00:00');
         $invoice->recalculateFromLedger();
 
         $this->assertSame(InvoiceStatus::Paid, $invoice->refresh()->payment_status);
     }
 
-    public function test_an_unpaid_invoice_with_an_amount_still_goes_overdue(): void
+    public function test_overdue_is_not_a_status_a_user_can_pick(): void
     {
-        $invoice = $this->moveIn(rent: 40, startDate: '2026-11-01');
-
-        Carbon::setTestNow('2026-11-16 10:00:00');
-        $invoice->recalculateFromLedger();
-
-        $this->assertSame(InvoiceStatus::Overdue, $invoice->refresh()->payment_status);
+        $this->assertArrayNotHasKey(InvoiceStatus::Overdue->value, InvoiceStatus::options());
     }
 
     private function moveIn(float $rent, string $startDate): Invoice
@@ -108,8 +102,6 @@ class MoveInInvoiceDueDateTest extends TestCase
             'currency' => 'USD',
             'invoice_prefix' => 'INV',
             'create_invoice_on_move_in' => true,
-            'due_day_of_month' => 7,
-            'invoice_due_days' => 7,
         ]);
 
         $unit = Unit::create([

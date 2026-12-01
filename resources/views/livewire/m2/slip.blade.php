@@ -16,7 +16,6 @@
                 <div class="m2-meta"><span>{{ __('Room') }}</span><b>{{ $unit?->room_number ?? '—' }}</b></div>
                 <div class="m2-meta"><span>{{ __('Tenant') }}</span><b>{{ $invoice->rental?->occupant_name ?? '—' }}</b></div>
                 <div class="m2-meta"><span>{{ __('Period') }}</span><b>{{ $invoice->billingPeriodLabel('d M Y') }}</b></div>
-                <div class="m2-meta"><span>{{ __('Due date') }}</span><b>{{ \App\Models\Invoice::displayDate($invoice->due_date) }}</b></div>
             </div>
 
             <table>
@@ -32,6 +31,16 @@
                     <tr><td>{{ __('Balance') }}</td><td>{{ Money::format($invoice->balance, $currency) }}</td></tr>
                 @endif
             </table>
+
+            @if ($booking = $invoice->booking)
+                <table id="m2-slip-booking">
+                    <tr><td>{{ __('Holding deposit') }} · {{ $booking->paid_at->format('d-m-Y') }}</td><td>{{ $booking->format($booking->amount) }}</td></tr>
+                    @foreach ($booking->deductions as $deduction)
+                        <tr><td>{{ __('Kept') }}: {{ $deduction->reason }}</td><td>-{{ $booking->format($deduction->amount) }}</td></tr>
+                    @endforeach
+                    <tr class="is-total"><td>{{ $booking->closed_at ? __('Given back') : __('To give back at move-out') }}</td><td>{{ $booking->format($booking->closed_at ? $booking->refund_amount : $booking->refundDue()) }}</td></tr>
+                </table>
+            @endif
 
             <p class="m2-sub" style="margin-top:14px">{{ $invoice->payment_status->getLabel() }}</p>
         </article>

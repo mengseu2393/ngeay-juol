@@ -7,7 +7,6 @@ use App\Enums\InvoiceStatus;
 use App\Models\PropertyUtility;
 use App\Models\Rental;
 use App\Models\Unit;
-use App\Models\UtilityUsage;
 use App\Models\UtilityWaiver;
 use App\Services\MeterReadingResolver;
 use App\Support\ActiveProperty;
@@ -56,7 +55,7 @@ trait BuildsInvoiceForm
                         ->default(true)->live(),
                     Forms\Components\Select::make('payment_status')
                         ->label(__('Status'))
-                        ->options(InvoiceStatus::class)
+                        ->options(InvoiceStatus::options())
                         ->default(InvoiceStatus::Pending)
                         ->required(),
                     Forms\Components\Hidden::make('period_start')
@@ -65,19 +64,7 @@ trait BuildsInvoiceForm
                         ->default(fn () => Carbon::now()->endOfMonth()->toDateString()),
                     Forms\Components\DatePicker::make('issue_date')
                         ->required()
-                        ->default(now())
-                        ->live()
-                        ->afterStateUpdated(function ($state, Set $set, Get $get) {
-                            $unitId = $get('unit_id');
-                            if ($unitId) {
-                                $unit = Unit::with('property.settings')->find($unitId);
-                                $dueDays = $unit?->property?->settings?->invoice_due_days ?? 7;
-                                if ($state) {
-                                    $set('due_date', Carbon::parse($state)->addDays($dueDays)->toDateString());
-                                }
-                            }
-                        }),
-                    Forms\Components\Hidden::make('due_date')
+                        ->default(now()),
                 ])->columns(2),
 
             Forms\Components\Section::make(__('Utility readings'))
@@ -187,11 +174,6 @@ trait BuildsInvoiceForm
 
         $set('rental_id', $unit->activeRental?->id);
         $set('monthly_rent', (string) $unit->rent_amount);
-
-        // Update due date based on property setting
-        $dueDays = $unit->property?->settings?->invoice_due_days ?? 7;
-        $issueDate = $get('issue_date') ? Carbon::parse($get('issue_date')) : Carbon::now();
-        $set('due_date', $issueDate->copy()->addDays($dueDays)->toDateString());
 
         $utilities = PropertyUtility::where('property_id', $unit->property_id)
             ->where('is_active', true)->get();

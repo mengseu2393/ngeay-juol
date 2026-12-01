@@ -63,7 +63,6 @@ class Dashboard extends Component
                 'property' => $property,
                 'currency' => $currency,
                 'income' => (float) $mine->sum(fn (Payment $p) => (float) ($currency === 'KHR' ? $p->amount_khr : $p->amount_usd)),
-                'late' => $owing->where('daysLate', '>', 0)->count(),
                 'owing' => $owing->count(),
             ];
         });

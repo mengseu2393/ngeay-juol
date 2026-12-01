@@ -19,7 +19,6 @@ class PropertySettingsService
     /** What a property's settings start as the first time anyone opens them. */
     public const DEFAULTS = [
         'currency' => 'USD',
-        'due_day_of_month' => 7,
         'first_month_billing_mode' => FirstMonthBillingMode::FullMonth->value,
         'proration_cutoff_day' => 15,
         'require_first_month_upfront' => false,
@@ -29,7 +28,6 @@ class PropertySettingsService
         'upfront_deposit_months' => 0,
         // On for new properties: a landlord who just registered can bill right away.
         'monthly_billing_enabled' => true,
-        'invoice_due_days' => 7,
     ];
 
     /** The property's settings row, created with the defaults if it has none yet. */

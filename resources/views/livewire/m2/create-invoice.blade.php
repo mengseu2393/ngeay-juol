@@ -57,10 +57,6 @@
                     <span class="m2-label">{{ __('Billing period') }}</span>
                     <div class="m2-input is-static" id="m2-invoice-period-range">{{ $room['period_display'] }}</div>
                 </div>
-                <div>
-                    <span class="m2-label">{{ __('Due date') }}</span>
-                    <div class="m2-input is-static" id="m2-invoice-due">{{ $this->dueDateDisplay() }}</div>
-                </div>
             </div>
 
             @if ($readingUtilities->isNotEmpty())
@@ -103,6 +99,39 @@
                 </div>
             @endforeach
 
+            {{-- Other charges: optional one-off lines for this invoice only (a repair, a discount…). --}}
+            <div class="m2a-h">{{ __('Other charges') }} <span class="m2a-opt">({{ __('optional') }})</span></div>
+            <div class="m2a-card" id="m2-invoice-extras">
+                @foreach ($extras as $xi => $extra)
+                    <div class="m2-x" wire:key="m2-invoice-extra-{{ $xi }}" id="m2-invoice-extra-{{ $xi }}">
+                        <div class="m2-x-top">
+                            <input type="text" wire:model.live.debounce.400ms="extras.{{ $xi }}.label" class="m2-input" id="m2-invoice-extra-label-{{ $xi }}" placeholder="{{ __('Name, e.g. Fix door') }}" aria-label="{{ __('Name') }}" maxlength="100" autocomplete="off">
+                            <button type="button" wire:click="removeExtra({{ $xi }})" class="m2-rg-remove" id="m2-invoice-extra-remove-{{ $xi }}" aria-label="{{ __('Remove') }}">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                        <div class="m2-x-bot">
+                            <div class="m2-x-sign" role="radiogroup" aria-label="{{ __('Add or take off') }}">
+                                <label class="m2-pill"><input type="radio" class="m2-sr" wire:model.live="extras.{{ $xi }}.sign" value="add" id="m2-invoice-extra-add-{{ $xi }}">+ {{ __('Add') }}</label>
+                                <label class="m2-pill"><input type="radio" class="m2-sr" wire:model.live="extras.{{ $xi }}.sign" value="off" id="m2-invoice-extra-off-{{ $xi }}">&minus; {{ __('Take off') }}</label>
+                            </div>
+                            <input type="text" inputmode="decimal" wire:model.live.debounce.400ms="extras.{{ $xi }}.amount" class="m2-input m2-x-amt" id="m2-invoice-extra-amount-{{ $xi }}" placeholder="{{ Money::symbol($room['rent_currency']) }}0" aria-label="{{ __('Amount') }}" autocomplete="off">
+                        </div>
+                        @error('extras.'.$xi.'.label') <p class="m2-err">{{ $message }}</p> @enderror
+                        @error('extras.'.$xi.'.amount') <p class="m2-err">{{ $message }}</p> @enderror
+                    </div>
+                @endforeach
+                @error('extras') <p class="m2-err" id="m2-invoice-extras-error">{{ $message }}</p> @enderror
+                @if (count($extras) < \App\Livewire\M2\CreateInvoice::EXTRA_LIMIT)
+                    <div class="m2-x-picks">
+                        @foreach ($extraPresets as $key => $name)
+                            <button type="button" wire:click="addExtra('{{ $key }}')" class="m2-pill" id="m2-invoice-extra-pick-{{ $key }}">+ {{ $name }}</button>
+                        @endforeach
+                        <button type="button" wire:click="addExtra" class="m2-pill" id="m2-invoice-extra-pick-other">+ {{ __('Other') }}</button>
+                    </div>
+                @endif
+            </div>
+
             <div class="m2a-h">{{ __('What is included') }}</div>
             <div class="m2a-list" id="m2-invoice-lines">
                 <div class="m2a-kv">
@@ -123,6 +152,13 @@
                             @if ($state !== 'normal') · {{ ChargeRuleResolver::stateLabel($state) }}@endif
                         </span>
                         <b class="m2-num">{{ Money::format($preview['charge'], $uCurrency) }}</b>
+                    </div>
+                @endforeach
+                @foreach ($extras as $xi => $extra)
+                    @continue(! is_numeric($extra['amount']) || (float) $extra['amount'] <= 0)
+                    <div class="m2a-kv" wire:key="m2-invoice-extra-line-{{ $xi }}">
+                        <span>{{ filled($extra['label']) ? $extra['label'] : __('Other') }}</span>
+                        <b class="m2-num">{{ $extra['sign'] === 'off' ? '−' : '+' }} {{ Money::format((float) $extra['amount'], $room['rent_currency']) }}</b>
                     </div>
                 @endforeach
                 <div class="m2a-kv is-total">

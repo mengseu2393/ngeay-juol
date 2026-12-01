@@ -85,7 +85,6 @@
                     $tenant = $invoice->rental?->occupant_name ?: ($invoice->tenant?->name ?? '—');
                     $balance = (float) $invoice->balance;
                     $balanceLabel = Money::formatForRecord($balance, $invoice);
-                    $dueDate = Invoice::displayDate($invoice->due_date, 'd M Y');
                     // Everything the invoice and payment sheets need, so a tap opens them with no request.
                     $card = [
                         'id' => $invoice->id,
@@ -101,7 +100,7 @@
                         'pdfStreamUrl' => route('invoices.pdf', ['invoice' => $invoice->id, 'mode' => 'stream']),
                         'pdfDownloadUrl' => route('invoices.pdf', ['invoice' => $invoice->id]),
                         'filename' => InvoicePdfService::filename($invoice, 'pdf'),
-                        'shareText' => __('Invoice :number — :room — :amount due :date', ['number' => $invoice->invoice_number, 'room' => $room, 'amount' => $balanceLabel, 'date' => $dueDate]),
+                        'shareText' => __('Invoice :number — :room — :amount to pay', ['number' => $invoice->invoice_number, 'room' => $room, 'amount' => $balanceLabel]),
                     ];
                 @endphp
 
@@ -126,7 +125,7 @@
                         <div class="mt-3 flex items-end justify-between gap-3">
                             <div class="text-xs text-slate-500 dark:text-slate-400">
                                 <p>{{ $invoice->invoice_number }}</p>
-                                <p>{{ __('Due date') }}: {{ $dueDate }}</p>
+                                <p>{{ $invoice->billingPeriodLabel('d M Y') }}</p>
                             </div>
                             <div class="text-right">
                                 <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Amount Due') }}</p>

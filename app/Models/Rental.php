@@ -8,6 +8,7 @@ use App\Enums\RentalStatus;
 use App\Enums\UnitStatus;
 use App\Enums\UserStatus;
 use App\Models\Concerns\BelongsToLandlord;
+use App\Services\BookingService;
 use App\Services\InvoiceBuilderService;
 use App\Services\TenancyService;
 use Illuminate\Database\Eloquent\Model;
@@ -129,6 +130,14 @@ class Rental extends Model implements HasMedia
             if (empty($rental->security_deposit_currency)) {
                 $rental->security_deposit_currency = $rental->monthly_rent_currency;
             }
+
+            // Booking money is the tenant's deposit — never a second deposit on top of it.
+            if ($rental->unit_id) {
+                $floor = app(BookingService::class)->depositFloorFor((int) $rental->unit_id, (string) $rental->security_deposit_currency);
+                if ($floor > (float) $rental->security_deposit) {
+                    $rental->security_deposit = $floor;
+                }
+            }
         });
 
         // Keep the denormalized property_id in sync with the unit's property.
@@ -149,6 +158,7 @@ class Rental extends Model implements HasMedia
                 && (! $hasRequirements || $rental->move_in_status === MoveInReadinessStatus::Active);
             if ($mayOccupy) {
                 $rental->occupyUnit();
+                app(BookingService::class)->markMovedIn($rental);
 
                 // Auto-create first invoice if enabled in Property Settings
                 $setting = PropertySetting::where('property_id', $rental->property_id)->first();
@@ -162,25 +172,11 @@ class Rental extends Model implements HasMedia
                             $periodEnd = $periodStart->copy()->endOfMonth();
                         }
 
-                        $dueDay = $setting->due_day_of_month ?: 7;
-                        $dueDate = $periodStart->copy()->day($dueDay);
-                        if ($dueDate->isBefore($periodStart)) {
-                            $dueDate->addMonth();
-                        }
-
-                        // A tenancy entered late (start date in the past) would otherwise get
-                        // a due date before its own issue date — overdue the moment it's made.
-                        // Give it the property's normal due window from today instead.
-                        if ($dueDate->isBefore(today())) {
-                            $dueDate = today()->addDays((int) ($setting->invoice_due_days ?: 7));
-                        }
-
                         app(InvoiceBuilderService::class)->create([
                             'rental' => $rental,
                             'period_start' => $periodStart,
                             'period_end' => $periodEnd,
                             'issue_date' => now(),
-                            'due_date' => $dueDate,
                             'include_rent' => true,
                             'is_first_invoice' => true,
                             'usages' => [],

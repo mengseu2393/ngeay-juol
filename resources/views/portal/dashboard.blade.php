@@ -49,7 +49,6 @@
                 <p class="mt-0.5 text-sm text-slate-500">
                     {{ $invoice->period_start?->format('d M') }} – {{ $invoice->period_end?->format('d M Y') }}
                 </p>
-                <p class="mt-1 text-xs text-slate-400">{{ __('Due') }} {{ $invoice->due_date?->format('d M Y') }}</p>
             </div>
             <div class="text-right">
                 <p class="text-lg font-bold text-slate-900">{{ Money::formatInvoiceAmount($invoice, 'due') }}</p>

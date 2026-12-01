@@ -34,9 +34,9 @@ class InvoiceExcelExport
     private function write(Invoice $invoice): void
     {
         $this->invoice = $invoice;
-        $bold = (new Style())->setFontBold();
+        $bold = (new Style)->setFontBold();
 
-        $writer = new Writer();
+        $writer = new Writer;
         $writer->openToFile('php://output');
 
         // --- Title block -------------------------------------------------
@@ -46,7 +46,6 @@ class InvoiceExcelExport
         $writer->addRow($this->labelled(__('Room'), (string) optional(optional($invoice->rental)->unit)->room_number));
         $writer->addRow($this->labelled(__('Period'), $this->period($invoice)));
         $writer->addRow($this->labelled(__('Issued'), $this->date($invoice->issue_date)));
-        $writer->addRow($this->labelled(__('Due'), $this->date($invoice->due_date)));
         $writer->addRow($this->labelled(__('Status'), (string) optional($invoice->payment_status)->getLabel()));
 
         $writer->addRow(Row::fromValues([]));
@@ -91,7 +90,7 @@ class InvoiceExcelExport
             $writer->addRow(Row::fromValues(['', '', '', '', '', __('Balance USD'), (float) $invoice->balance_usd], $bold));
             $writer->addRow(Row::fromValues(['', '', '', '', '', __('Balance KHR'), (float) $invoice->balance_khr], $bold));
             $writer->addRow(Row::fromValues(['', '', '', '', '', __('Exchange rate'), (float) $invoice->usd_khr_rate]));
-            $writer->addRow(Row::fromValues(['', '', '', '', '', __('Rate source/date'), ($invoice->exchange_rate_source ? __($invoice->exchange_rate_source) : '') . ($invoice->exchange_rate_date ? ' (' . $this->date($invoice->exchange_rate_date) . ')' : '')]));
+            $writer->addRow(Row::fromValues(['', '', '', '', '', __('Rate source/date'), ($invoice->exchange_rate_source ? __($invoice->exchange_rate_source) : '').($invoice->exchange_rate_date ? ' ('.$this->date($invoice->exchange_rate_date).')' : '')]));
         } else {
             $writer->addRow($this->total(__('Subtotal'), $invoice->amount_due, $bold));
             $writer->addRow($this->total(__('Total due'), $invoice->amount_due, $bold));
@@ -167,7 +166,7 @@ class InvoiceExcelExport
         $start = $this->date($invoice->period_start);
         $end = $this->date($invoice->period_end);
 
-        if ('' === $start && '' === $end) {
+        if ($start === '' && $end === '') {
             return '';
         }
 

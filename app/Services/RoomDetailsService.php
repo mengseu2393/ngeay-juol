@@ -25,7 +25,6 @@ class RoomDetailsService
         'room_type',
         'rent_amount',
         'rent_currency',
-        'due_date',
         'status',
         'max_occupants',
         'description',

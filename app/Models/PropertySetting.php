@@ -30,6 +30,8 @@ class PropertySetting extends Model
         'move_in_preset',
         // ── Monthly billing feature flag ────────────────────────────────────────────
         'monthly_billing_enabled',
+        'booking_enabled',
+        'invoice_reminder_enabled',
         'invoice_due_days',
         // ── Property info & contacts ───────────────────────────────────
         'water_billing_default',
@@ -42,20 +44,22 @@ class PropertySetting extends Model
     protected function casts(): array
     {
         return [
-            'late_fee'                    => 'decimal:2',
-            'usd_khr_exchange_rate'       => 'decimal:4',
-            'exchange_rate_date'          => 'date',
-            'exchange_rate_fetched_at'    => 'datetime',
-            'due_day_of_month'            => 'integer',
-            'default_lease_months'        => 'integer',
-            'first_month_billing_mode'    => FirstMonthBillingMode::class,
-            'proration_cutoff_day'        => 'integer',
+            'late_fee' => 'decimal:2',
+            'usd_khr_exchange_rate' => 'decimal:4',
+            'exchange_rate_date' => 'date',
+            'exchange_rate_fetched_at' => 'datetime',
+            'due_day_of_month' => 'integer',
+            'default_lease_months' => 'integer',
+            'first_month_billing_mode' => FirstMonthBillingMode::class,
+            'proration_cutoff_day' => 'integer',
             'require_first_month_upfront' => 'boolean',
-            'create_invoice_on_move_in'   => 'boolean',
-            'upfront_deposit_months'      => 'integer',
-            'move_in_preset'              => 'string',
-            'monthly_billing_enabled'     => 'boolean',
-            'invoice_due_days'            => 'integer',
+            'create_invoice_on_move_in' => 'boolean',
+            'upfront_deposit_months' => 'integer',
+            'move_in_preset' => 'string',
+            'monthly_billing_enabled' => 'boolean',
+            'booking_enabled' => 'boolean',
+            'invoice_reminder_enabled' => 'boolean',
+            'invoice_due_days' => 'integer',
         ];
     }
 

@@ -192,6 +192,14 @@
             @foreach ($rooms as $propertyId => $config)
                 <section class="m2a-stack" wire:key="m2-setup-rooms-{{ $propertyId }}">
                     <h2 class="m2a-h">{{ $this->propertyName($propertyId) }}</h2>
+                    @if ($this->isWholeHouse($propertyId))
+                        <div>
+                            <label for="m2-setup-r{{ $propertyId }}-price" class="m2-label">{{ __('Rent per month') }}</label>
+                            <input type="text" inputmode="decimal" id="m2-setup-r{{ $propertyId }}-price" wire:model="rooms.{{ $propertyId }}.price" class="m2-input" autocomplete="off" placeholder="{{ $this->currencySymbol($propertyId) }}">
+                            @error("rooms.$propertyId.price") <p class="m2-err">{{ $message }}</p> @enderror
+                            <p class="m2a-hint">{{ __('A whole house is let as one, with one invoice a month.') }}</p>
+                        </div>
+                    @else
                     @include('livewire.m2.partials.room-grid', [
                         'key' => 'm2-setup-r'.$propertyId,
                         'floors' => "rooms.$propertyId.floors",
@@ -202,6 +210,7 @@
                         'symbol' => $this->currencySymbol($propertyId),
                         'pid' => $propertyId,
                     ])
+                    @endif
                 </section>
             @endforeach
         @endif

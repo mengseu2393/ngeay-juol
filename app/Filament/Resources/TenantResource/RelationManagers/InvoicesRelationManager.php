@@ -56,10 +56,6 @@ class InvoicesRelationManager extends RelationManager
                     ->label(__('Period'))
                     ->date('M Y')
                     ->sortable(),
-                Tables\Columns\TextColumn::make('due_date')
-                    ->label(__('Due'))
-                    ->date()
-                    ->placeholder('—'),
                 Tables\Columns\TextColumn::make('amount_due')
                     ->label(__('Billed'))
                     ->formatStateUsing(fn ($state, Invoice $record): string => Money::formatForRecord($state, $record)),
@@ -79,7 +75,7 @@ class InvoicesRelationManager extends RelationManager
             ->filters([
                 Tables\Filters\SelectFilter::make('payment_status')
                     ->label(__('Status'))
-                    ->options(InvoiceStatus::class),
+                    ->options(InvoiceStatus::options()),
             ])
             ->actions([
                 RowActionGroup::make([

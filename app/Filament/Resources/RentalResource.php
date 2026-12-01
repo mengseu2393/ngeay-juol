@@ -221,7 +221,6 @@ class RentalResource extends Resource
                     ->with(['unit', 'tenant', 'invoices' => fn ($q) => $q->whereIn('payment_status', [
                         InvoiceStatus::Pending->value,
                         InvoiceStatus::Partial->value,
-                        InvoiceStatus::Overdue->value,
                     ])])
                     ->withCount('occupants'))
                 ->defaultSort('start_date', 'desc')

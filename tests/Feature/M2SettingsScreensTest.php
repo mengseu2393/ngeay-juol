@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\BillingType;
 use App\Enums\FirstMonthBillingMode;
 use App\Enums\PropertyType;
+use App\Enums\RentalStatus;
 use App\Livewire\M2\AddProperty;
 use App\Livewire\M2\PropertySettings;
 use App\Livewire\M2\UtilityRate;
@@ -13,8 +14,11 @@ use App\Livewire\M2\UtilityReadingHistory;
 use App\Models\Property;
 use App\Models\PropertySetting;
 use App\Models\PropertyUtility;
+use App\Models\Rental;
 use App\Models\Unit;
+use App\Models\User;
 use App\Models\UtilityUsage;
+use App\Services\PropertySettingsService;
 use App\Support\ActiveProperty;
 use Livewire\Livewire;
 
@@ -84,8 +88,8 @@ class M2SettingsScreensTest extends M2TestCase
         $this->signIn($landlord, $this->property($landlord));
 
         $this->get(route('m2.property.section', 'details'))->assertOk()->assertSee('id="m2-prop-details-form"', false)->assertDontSee('id="m2-prop-billing-form"', false);
-        $this->get(route('m2.property.section', 'billing'))->assertOk()->assertSee('id="m2-prop-billing-form"', false)->assertSee('id="m2-prop-monthly"', false);
-        $this->get(route('m2.property.section', 'move-in'))->assertOk()->assertSee('id="m2-prop-move-in-form"', false);
+        $this->get(route('m2.property.section', 'billing'))->assertOk()->assertSee('id="m2-prop-billing-form"', false)->assertDontSee('id="m2-prop-monthly"', false);
+        $this->get(route('m2.property.section', 'move-in'))->assertOk()->assertSee('id="m2-prop-move-in-form"', false)->assertDontSee('id="m2-prop-monthly"', false);
         $this->get(route('m2.property.section', 'contacts'))->assertOk()->assertSee('id="m2-prop-contacts-form"', false);
         $this->get('/m2/settings/property/nope')->assertNotFound();
     }
@@ -129,19 +133,12 @@ class M2SettingsScreensTest extends M2TestCase
         Livewire::test(PropertySettings::class, ['section' => 'billing'])
             ->set('billing.currency', 'KHR')
             ->set('billing.invoice_prefix', 'SUN')
-            ->set('billing.due_day_of_month', '7')
-            ->set('billing.invoice_due_days', '7')
             ->call('saveBilling')
             ->assertHasNoErrors()
             ->assertRedirect(route('m2.property'));
 
-        Livewire::test(PropertySettings::class, ['section' => 'billing'])
-            ->call('setMonthlyBilling', true)
-            ->assertDispatched('rw-m-toast');
-
         Livewire::test(PropertySettings::class, ['section' => 'move-in'])
-            ->set('moveIn.first_month_billing_mode', FirstMonthBillingMode::HalfMonth->value)
-            ->set('moveIn.proration_cutoff_day', '20')
+            ->set('moveIn.booking_enabled', true)
             ->set('moveIn.create_invoice_on_move_in', true)
             ->call('saveMoveIn')
             ->assertHasNoErrors()
@@ -157,15 +154,154 @@ class M2SettingsScreensTest extends M2TestCase
         $setting = PropertySetting::where('property_id', $property->id)->firstOrFail();
         $this->assertSame('KHR', $setting->currency);
         $this->assertSame('SUN', $setting->invoice_prefix);
-        $this->assertSame(7, (int) $setting->due_day_of_month);
-        $this->assertTrue((bool) $setting->monthly_billing_enabled);
-        $this->assertSame(FirstMonthBillingMode::HalfMonth, $setting->first_month_billing_mode);
-        $this->assertSame(20, (int) $setting->proration_cutoff_day);
+        $this->assertTrue((bool) $setting->booking_enabled);
         $this->assertTrue((bool) $setting->create_invoice_on_move_in);
+        $this->assertFalse((bool) $setting->require_first_month_upfront);
         $this->assertSame('Vuthy Ouk', $setting->caretaker_name);
 
-        // The hub reads the saved values back.
-        $this->get(route('m2.property'))->assertSee('id="m2-prop-billing-on"', false)->assertSee('Vuthy Ouk');
+        // The hub reads the saved values back; /m2 has no monthly-billing On/Off chip.
+        $this->get(route('m2.property'))->assertSee('Vuthy Ouk')->assertDontSee('id="m2-prop-billing-on"', false)->assertDontSee('id="m2-prop-billing-off"', false);
+    }
+
+    /**
+     * Late fee was never added to any bill (and bills have no due date), so /m2 does not
+     * ask for it (owner, 2026-11-30). /app still has the field: saving Billing here keeps
+     * whatever it holds.
+     */
+    public function test_billing_has_no_late_fee_and_saving_keeps_the_old_value(): void
+    {
+        $landlord = $this->landlord();
+        $property = $this->property($landlord);
+        $this->signIn($landlord, $property);
+
+        $setting = app(PropertySettingsService::class)->forProperty($property->id);
+        $setting->update(['late_fee' => 5]);
+
+        $this->get(route('m2.property.section', 'billing'))
+            ->assertOk()
+            ->assertDontSee('id="m2-prop-late-fee"', false)
+            ->assertDontSee(__('Late fee'));
+
+        Livewire::test(PropertySettings::class, ['section' => 'billing'])
+            ->set('billing.invoice_prefix', 'SUN')
+            ->call('saveBilling')
+            ->assertHasNoErrors();
+
+        $setting->refresh();
+        $this->assertSame('SUN', $setting->invoice_prefix);
+        $this->assertSame(5.0, (float) $setting->late_fee);
+    }
+
+    /**
+     * The owner merged Billing's two switches and Move-in rules into one "Rent & move-in"
+     * screen (2026-11-30). /m2 has one rent rule, so the screen never asks for a first-month
+     * mode, a half-month cutoff, a requirements preset or deposit months: saving it makes the
+     * move-in bill a whole month (full-month mode) and leaves the unused /app fields alone.
+     */
+    public function test_rent_and_move_in_is_one_screen_with_one_rent_rule(): void
+    {
+        $landlord = $this->landlord();
+        $property = $this->property($landlord);
+        $this->signIn($landlord, $property);
+
+        $setting = app(PropertySettingsService::class)->forProperty($property->id);
+        $setting->update([
+            'first_month_billing_mode' => FirstMonthBillingMode::HalfMonth,
+            'proration_cutoff_day' => 20,
+            'move_in_preset' => 'first_deposit',
+            'upfront_deposit_months' => 2,
+            'monthly_billing_enabled' => false,
+            'booking_enabled' => false,
+        ]);
+
+        $this->get(route('m2.property'))
+            ->assertSee(__('Rent & move-in'))
+            ->assertDontSee(__('Move-in rules'));
+
+        $this->get(route('m2.property.section', 'move-in'))
+            ->assertOk()
+            ->assertSee('id="m2-prop-booking"', false)
+            ->assertSee('id="m2-prop-move-in-invoice"', false)
+            ->assertDontSee('id="m2-prop-monthly"', false)
+            ->assertSee('id="m2-prop-reminder"', false)
+            ->assertDontSee('id="m2-prop-invoice-mode-invoice_and_pay"', false)
+            ->assertDontSee(__('Create invoice and collect payment first'))
+            ->assertDontSee('id="m2-prop-mode-label"', false)
+            ->assertDontSee('id="m2-prop-cutoff"', false)
+            ->assertDontSee('id="m2-prop-preset-label"', false)
+            ->assertDontSee('id="m2-prop-deposit"', false)
+            ->assertDontSee(__('Half month'));
+
+        Livewire::test(PropertySettings::class, ['section' => 'move-in'])
+            ->assertSet('moveIn.booking_enabled', false)
+            ->assertSet('moveIn.invoice_reminder_enabled', true)
+            ->set('moveIn.invoice_reminder_enabled', false)
+            ->set('moveIn.booking_enabled', true)
+            ->set('moveIn.create_invoice_on_move_in', true)
+            ->call('saveMoveIn')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('m2.property'));
+
+        $this->assertSame(__('Rent & move-in saved'), session('m2-toast'));
+
+        $setting->refresh();
+        // No "Monthly billing" switch in /m2: saving leaves /app's flag as it was.
+        $this->assertFalse((bool) $setting->monthly_billing_enabled);
+        $this->assertFalse((bool) $setting->invoice_reminder_enabled);
+        $this->assertTrue((bool) $setting->booking_enabled);
+        $this->assertTrue((bool) $setting->create_invoice_on_move_in);
+        $this->assertFalse((bool) $setting->require_first_month_upfront);
+        $this->assertSame(FirstMonthBillingMode::FullMonth, $setting->first_month_billing_mode);
+        $this->assertSame('first_deposit', $setting->move_in_preset);
+        $this->assertSame(2, (int) $setting->upfront_deposit_months);
+
+        // A tenant moving in on the 15th now gets a whole-month move-in bill at the full rent.
+        $moved = Rental::create([
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'unit_id' => Unit::create([
+                'property_id' => $property->id, 'landlord_id' => $landlord->id,
+                'room_number' => 'A-2', 'room_type' => 'Standard', 'rent_amount' => 30,
+            ])->id,
+            'tenant_id' => User::factory()->create()->id,
+            'occupant_name' => 'Sokha',
+            'monthly_rent' => 30,
+            'security_deposit' => 0,
+            'status' => RentalStatus::Active,
+            'start_date' => '2026-11-15',
+        ]);
+
+        $bill = $moved->invoices()->sole();
+        $this->assertSame('2026-11-15', $bill->period_start->toDateString());
+        $this->assertSame('2026-12-14', $bill->period_end->toDateString());
+        $this->assertSame(30.0, (float) $bill->amount_due);
+    }
+
+    /**
+     * "Invoice on move-in" is one on/off switch (owner, 2026-11-30). /m2 has no "collect
+     * payment first", so saving always turns that off — even on a property that had it.
+     */
+    public function test_invoice_on_move_in_is_one_switch_and_saving_drops_pay_first(): void
+    {
+        $landlord = $this->landlord();
+        $property = $this->property($landlord);
+        $this->signIn($landlord);
+
+        app(PropertySettingsService::class)->forProperty($property->id)
+            ->update(['create_invoice_on_move_in' => true, 'require_first_month_upfront' => true]);
+
+        foreach ([false, true] as $on) {
+            Livewire::test(PropertySettings::class, ['section' => 'move-in'])
+                ->set('moveIn.create_invoice_on_move_in', $on)
+                ->call('saveMoveIn')
+                ->assertHasNoErrors();
+
+            $setting = PropertySetting::where('property_id', $property->id)->firstOrFail();
+            $this->assertSame($on, (bool) $setting->create_invoice_on_move_in);
+            $this->assertFalse((bool) $setting->require_first_month_upfront);
+        }
+
+        $this->get(route('m2.property'))->assertSee(__('Invoice on move-in').': '.__('On'));
     }
 
     public function test_a_validation_error_keeps_the_section_open(): void
@@ -226,6 +362,98 @@ class M2SettingsScreensTest extends M2TestCase
         $this->assertSame($new->id, ActiveProperty::id());
         $this->assertSame(10, Unit::where('property_id', $new->id)->count());
         $this->assertSame(__('Property added'), session('m2-toast'));
+    }
+
+    /**
+     * Electricity and Water are listed on Add property but aren't forced: the owner
+     * removes one with its × and it is never created; "+ Add" brings it back.
+     */
+    public function test_add_property_lets_a_starter_utility_be_removed(): void
+    {
+        $landlord = $this->landlord();
+        $this->signIn($landlord, $this->property($landlord, 'Existing'));
+
+        Livewire::test(AddProperty::class)
+            ->set('name', 'No Water Block')
+            ->set('rates.Electricity', '0.25')
+            ->call('removeUtility', 'Water')
+            ->assertDontSeeHtml('id="m2-new-rate-1"')
+            ->assertSeeHtml('+ '.__('Add :name', ['name' => __('Water')]))
+            ->set('withRooms', false)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $new = Property::where('name', 'No Water Block')->firstOrFail();
+        $this->assertSame(['Electricity'], PropertyUtility::where('property_id', $new->id)->pluck('name')->all());
+    }
+
+    /**
+     * Utilities beyond Electricity and Water are one button on the Add property
+     * screen: a name and a price, saved as a flat monthly charge with the property.
+     */
+    public function test_add_property_can_add_other_utilities(): void
+    {
+        $landlord = $this->landlord();
+        $this->signIn($landlord, $this->property($landlord, 'Existing'));
+
+        Livewire::test(AddProperty::class)
+            ->set('name', 'Full Services')
+            ->call('addUtility')
+            ->call('addUtility')
+            ->assertCount('extra', 2)
+            ->set('extra.0.name', 'Internet')
+            ->set('extra.0.rate', '5')
+            ->set('extra.1.name', 'Guard')
+            ->set('withRooms', false)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $new = Property::where('name', 'Full Services')->firstOrFail();
+        $utilities = PropertyUtility::where('property_id', $new->id)->get()->keyBy('name');
+        $this->assertEqualsCanonicalizing(['Electricity', 'Water', 'Internet', 'Guard'], $utilities->keys()->all());
+        $this->assertSame(BillingType::Flat, $utilities['Internet']->billing_type);
+        $this->assertSame('month', $utilities['Internet']->unit_of_measure);
+        $this->assertEquals(5, $utilities['Internet']->rate);
+        $this->assertEquals(0, $utilities['Guard']->rate);
+    }
+
+    public function test_add_property_refuses_two_utilities_with_the_same_name(): void
+    {
+        $landlord = $this->landlord();
+        $this->signIn($landlord, $this->property($landlord, 'Existing'));
+
+        Livewire::test(AddProperty::class)
+            ->set('name', 'Twins')
+            ->call('addUtility')
+            ->call('addUtility')
+            ->set('extra.0.name', 'Guard')
+            ->set('extra.1.name', 'guard')
+            ->set('withRooms', false)
+            ->call('save')
+            ->assertHasErrors('extra');
+
+        $this->assertNull(Property::where('name', 'Twins')->first());
+    }
+
+    /** Picking Whole house shows the one rent field at once, and saving always makes the house's unit. */
+    public function test_add_property_whole_house_shows_the_rent_and_always_makes_the_unit(): void
+    {
+        $landlord = $this->landlord();
+        $this->signIn($landlord, $this->property($landlord, 'Existing'));
+
+        Livewire::test(AddProperty::class)
+            ->assertDontSeeHtml('id="m2-new-house-price"')
+            ->set('propertyType', PropertyType::House->value)
+            ->assertSeeHtml('id="m2-new-house-price"')
+            ->assertDontSeeHtml('id="m2-new-with-rooms"')
+            ->set('name', 'Lake House')
+            ->set('roomPrice', '700')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $house = Property::where('name', 'Lake House')->firstOrFail();
+        $this->assertSame(1, Unit::where('property_id', $house->id)->count());
+        $this->assertEquals(700, Unit::where('property_id', $house->id)->value('rent_amount'));
     }
 
     /**

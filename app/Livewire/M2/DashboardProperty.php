@@ -37,7 +37,6 @@ class DashboardProperty extends Component
             'due' => $due,
             'currency' => Money::forPropertyId($this->property->id),
             'owed' => round((float) $due->sum('balance'), 2),
-            'late' => $due->where('daysLate', '>', 0)->count(),
             'occupied' => $rooms->filter(fn (Unit $room) => $room->activeRental)->count(),
         ])->title($this->property->name);
     }

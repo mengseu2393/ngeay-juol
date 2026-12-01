@@ -248,7 +248,6 @@ class RecordPaymentActionTest extends TestCase
             'period_start' => now()->startOfMonth(),
             'period_end' => now()->endOfMonth(),
             'issue_date' => now(),
-            'due_date' => now()->endOfMonth(),
             'payment_status' => InvoiceStatus::Pending,
         ]);
 

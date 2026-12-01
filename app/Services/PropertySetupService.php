@@ -12,6 +12,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Creating a property and its first utilities and rooms — the writes behind the
@@ -77,9 +78,9 @@ class PropertySetupService
      *
      * @param  array{name: string, property_type: int|string, currency: string}  $row
      */
-    public function saveProperty(array $row, ?Property $existing = null): Property
+    public function saveProperty(array $row, ?Property $existing = null, bool $seedUtilities = true): Property
     {
-        return DB::transaction(function () use ($row, $existing): Property {
+        return DB::transaction(function () use ($row, $existing, $seedUtilities): Property {
             $attributes = static::propertyAttributes($row);
 
             if ($existing) {
@@ -90,7 +91,14 @@ class PropertySetupService
             }
 
             $this->syncCurrency($property, $row['currency']);
-            app(DefaultPropertyUtilitiesService::class)->seed($property);
+            if ($seedUtilities) {
+                app(DefaultPropertyUtilitiesService::class)->seed($property);
+            }
+
+            // The wizard saves rooms later and fills in the rent; this just guarantees the one unit exists.
+            if ($seedUtilities) {
+                $this->ensureWholeHouseUnit($property);
+            }
 
             return $property;
         });
@@ -160,6 +168,38 @@ class PropertySetupService
     }
 
     /**
+     * Add utilities to a property without touching the ones it has (unlike
+     * saveUtilities(), which makes the list exactly $rows). A name the property
+     * already has is skipped rather than doubled.
+     *
+     * @param  list<array{name: string, billing_type: int|string, unit_of_measure: string, rate: mixed}>  $rows
+     */
+    public function addUtilities(Property $property, array $rows): void
+    {
+        $have = $property->propertyUtilities()->withTrashed()->pluck('name')->map(fn ($n) => mb_strtolower($n))->all();
+
+        foreach ($rows as $row) {
+            $name = trim((string) $row['name']);
+
+            if ($name === '' || in_array(mb_strtolower($name), $have, true)) {
+                continue;
+            }
+
+            PropertyUtility::create([
+                'property_id' => $property->id,
+                'landlord_id' => $property->landlord_id,
+                'name' => $name,
+                'billing_type' => BillingType::from((int) $row['billing_type']),
+                'unit_of_measure' => trim((string) $row['unit_of_measure']),
+                'rate' => filled($row['rate'] ?? null) ? $row['rate'] : 0,
+                'is_active' => true,
+            ]);
+
+            $have[] = mb_strtolower($name);
+        }
+    }
+
+    /**
      * A floors × rooms-per-floor grid at one price (101, 102 · 201 …). Rooms of
      * $current keep their id and any price changed by hand.
      *
@@ -190,6 +230,10 @@ class PropertySetupService
      */
     public function saveRooms(Property $property, array $grid): array
     {
+        if ($property->isWholeHouse()) {
+            $grid = $this->wholeHouseGrid($property, $grid);
+        }
+
         return DB::transaction(function () use ($property, $grid): array {
             $currency = Money::normalize(PropertySetting::query()->where('property_id', $property->id)->value('currency'));
             $ids = [];
@@ -212,7 +256,7 @@ class PropertySetupService
                     $unit = Unit::create($fields + [
                         'property_id' => $property->id,
                         'landlord_id' => $property->landlord_id,
-                        'room_type' => 'Room',
+                        'room_type' => $property->isWholeHouse() ? 'House' : 'Room',
                         'status' => UnitStatus::Available,
                     ]);
                 }
@@ -232,6 +276,41 @@ class PropertySetupService
     }
 
     /**
+     * A whole house must never be left without its one unit — a property with no
+     * room has nothing to put a tenant or an invoice on. Makes it (rent 0, to be set
+     * on the room) when missing; does nothing for other kinds or when a unit exists.
+     */
+    public function ensureWholeHouseUnit(Property $property): void
+    {
+        if (! $property->isWholeHouse() || Unit::query()->where('property_id', $property->id)->exists()) {
+            return;
+        }
+
+        $this->saveRooms($property, [['id' => null, 'number' => '', 'floor' => null, 'price' => 0]]);
+    }
+
+    /**
+     * A whole house is one unit: whatever grid came in collapses to a single row at
+     * the first row's price, reusing the house's existing unit (and its number) when
+     * it has one, otherwise numbered after the property. One unit means one tenancy
+     * and one invoice a month.
+     *
+     * @param  list<array<string, mixed>>  $grid
+     * @return list<array{id: ?int, number: string, floor: ?string, price: mixed}>
+     */
+    protected function wholeHouseGrid(Property $property, array $grid): array
+    {
+        $existing = Unit::query()->where('property_id', $property->id)->orderBy('id')->first();
+
+        return [[
+            'id' => $existing?->id,
+            'number' => $existing?->room_number ?? Str::limit(trim((string) $property->name), 50, ''),
+            'floor' => null,
+            'price' => $grid[array_key_first($grid)]['price'] ?? 0,
+        ]];
+    }
+
+    /**
      * Everything at once (the /m screen): the property, its currency, the
      * default utilities at the given prices, and — when $rooms is given — a
      * floors × rooms-per-floor grid at one price, or a ready room list (generated,
@@ -239,25 +318,28 @@ class PropertySetupService
      * leaves no half-made property behind.
      *
      * @param  array{name: string, property_type: int|string, currency: string}  $details
-     * @param  array<string, mixed>  $utilityRates  default utility name (e.g. "Electricity") => price; blank stays 0
+     * @param  ?array<string, mixed>  $utilityRates  the default utilities to create, name (e.g. "Electricity") => price (blank stays 0); a name left out is not created, null creates them all
      * @param  ?array{floors?: int, per_floor?: int, price?: mixed, grid?: list<array{number: string, floor?: ?string, price: mixed}>}  $rooms
+     * @param  list<array{name: string, billing_type: int|string, unit_of_measure: string, rate: mixed}>  $extraUtilities  utilities beyond the starter two (Internet, Trash, a custom one …), made with the property
      */
-    public function create(array $details, array $utilityRates = [], ?array $rooms = null): Property
+    public function create(array $details, ?array $utilityRates = null, ?array $rooms = null, array $extraUtilities = []): Property
     {
-        return DB::transaction(function () use ($details, $utilityRates, $rooms): Property {
-            $property = $this->saveProperty($details);
+        return DB::transaction(function () use ($details, $utilityRates, $rooms, $extraUtilities): Property {
+            $property = $this->saveProperty($details, null, seedUtilities: false);
 
-            foreach ($property->propertyUtilities()->get() as $utility) {
-                $rate = $utilityRates[$utility->name] ?? null;
+            app(DefaultPropertyUtilitiesService::class)->seed(
+                $property,
+                $utilityRates === null ? null : array_keys($utilityRates),
+                $utilityRates ?? [],
+            );
 
-                if (filled($rate)) {
-                    $utility->update(['rate' => $rate]);
-                }
-            }
+            $this->addUtilities($property, $extraUtilities);
 
             if ($rooms !== null) {
                 $this->saveRooms($property, array_values($rooms['grid'] ?? static::roomGrid((int) $rooms['floors'], (int) $rooms['per_floor'], $rooms['price'])));
             }
+
+            $this->ensureWholeHouseUnit($property);
 
             return $property;
         });

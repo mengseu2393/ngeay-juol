@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\BillingType;
+use App\Enums\FirstMonthBillingMode;
 use App\Enums\InvoiceStatus;
 use App\Enums\MeterScope;
 use App\Enums\MeterStatus;
@@ -22,6 +23,7 @@ use App\Models\UtilityUsage;
 use App\Support\ActiveProperty;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -35,7 +37,7 @@ class MonthlyBillingTest extends TestCase
         parent::setUp();
 
         $this->seed(RolesAndPermissionsSeeder::class);
-        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('landlord'));
+        Filament::setCurrentPanel(Filament::getPanel('landlord'));
         Carbon::setTestNow('2026-07-05 09:00:00');
     }
 
@@ -295,7 +297,6 @@ class MonthlyBillingTest extends TestCase
             'period_start' => $start,
             'period_end' => $end,
             'issue_date' => $end,
-            'due_date' => Carbon::parse($end)->addDays(7)->toDateString(),
             'payment_status' => InvoiceStatus::Pending,
         ]);
     }
@@ -314,7 +315,7 @@ class MonthlyBillingTest extends TestCase
             'monthly_billing_enabled' => true,
             'invoice_due_days' => 7,
             'due_day_of_month' => 7,
-            'first_month_billing_mode' => \App\Enums\FirstMonthBillingMode::Prorated,
+            'first_month_billing_mode' => FirstMonthBillingMode::Prorated,
         ]);
 
         $utility = PropertyUtility::create([

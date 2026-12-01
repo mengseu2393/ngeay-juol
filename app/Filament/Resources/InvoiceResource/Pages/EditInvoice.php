@@ -107,7 +107,6 @@ class EditInvoice extends EditRecord
                 'period_start' => $data['period_start'],
                 'period_end' => $data['period_end'],
                 'issue_date' => $data['issue_date'],
-                'due_date' => $data['due_date'],
                 'notes' => $data['notes'] ?? null,
             ])->save();
 

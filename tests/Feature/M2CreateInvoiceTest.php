@@ -4,12 +4,16 @@ namespace Tests\Feature;
 
 use App\Enums\BillingType;
 use App\Enums\FirstMonthBillingMode;
+use App\Enums\InvoiceLineType;
+use App\Enums\InvoiceStatus;
 use App\Enums\RentalStatus;
 use App\Livewire\M2\CreateInvoice;
 use App\Models\Invoice;
 use App\Models\Property;
 use App\Models\PropertySetting;
+use App\Models\Rental;
 use App\Models\User;
+use Carbon\Carbon;
 use Livewire\Livewire;
 
 /**
@@ -122,7 +126,192 @@ class M2CreateInvoiceTest extends M2TestCase
         $this->assertSame(1, Invoice::where('rental_id', $mine->id)->count());
     }
 
-    public function test_a_vacant_room_and_a_property_with_billing_off_say_so(): void
+    /**
+     * The owner's case (2026-11-30): moved in 15 Nov, the move-in bill covered a whole
+     * month (15 Nov → 14 Dec), and the landlord bills every room on the 1st. The 1 Jan
+     * bill is only the days 15 Dec → 1 Jan; the rent comes from the saved rental, not
+     * from the client-writable $rooms.
+     */
+    public function test_after_the_move_in_month_the_bill_is_priced_by_its_days(): void
+    {
+        Carbon::setTestNow('2027-01-01 09:00:00');
+
+        $landlord = $this->landlord();
+        $property = $this->billingProperty($landlord);
+        $rental = $this->rental($landlord, $property, 'A-1', 'Dara');
+        $rental->update(['start_date' => '2026-11-15', 'monthly_rent' => 30]);
+        $this->moveInBill($rental, '2026-11-15', '2026-12-14');
+
+        $this->signIn($landlord, $property);
+
+        Livewire::test(CreateInvoice::class, ['unit' => $rental->unit])
+            ->assertSet('rooms.0.period_start', '2026-12-15')
+            ->assertSet('rooms.0.period_end', '2027-01-01')
+            ->assertSet('rooms.0.rent', 17.42)
+            ->set('rooms.0.rent', 1)
+            ->set('rooms.0.utilities.0.new_reading', '150')
+            ->call('createInvoices')
+            ->assertSet('resultSummary.created', 1);
+
+        $this->assertSame(17.42, $this->rentLine($rental, '2026-12-15'));
+    }
+
+    /** A whole month is the full rent; a forgotten month adds a rent instead of being lost. */
+    public function test_a_whole_month_is_the_full_rent_and_a_missed_month_is_billed(): void
+    {
+        Carbon::setTestNow('2027-03-01 09:00:00');
+
+        $landlord = $this->landlord();
+        $property = $this->billingProperty($landlord);
+        $rental = $this->rental($landlord, $property, 'A-1', 'Dara');
+        $rental->update(['start_date' => '2026-11-15', 'monthly_rent' => 30]);
+        $this->moveInBill($rental, '2026-12-15', '2027-01-01');
+
+        $this->signIn($landlord, $property);
+
+        Livewire::test(CreateInvoice::class, ['unit' => $rental->unit])
+            ->assertSet('rooms.0.rent', 60.0) // 2 Jan → 1 Mar: February was never billed
+            ->set('issueDate', '2027-02-01')
+            ->assertSet('rooms.0.period_end', '2027-02-01')
+            ->assertSet('rooms.0.rent', 30.0)
+            ->set('rooms.0.utilities.0.new_reading', '150')
+            ->call('createInvoices')
+            ->assertSet('resultSummary.created', 1);
+
+        $this->assertSame(30.0, $this->rentLine($rental, '2027-01-02'));
+    }
+
+    /** With no bill at move-in, the first bill counts from the move-in day to the bill date. */
+    public function test_the_first_bill_without_a_move_in_bill_counts_from_the_move_in_day(): void
+    {
+        Carbon::setTestNow('2026-11-30 09:00:00');
+
+        $landlord = $this->landlord();
+        $property = $this->billingProperty($landlord);
+        $rental = $this->rental($landlord, $property, 'A-1', 'Dara');
+        $rental->update(['start_date' => '2026-11-15', 'monthly_rent' => 30]);
+
+        $this->signIn($landlord, $property);
+
+        Livewire::test(CreateInvoice::class, ['unit' => $rental->unit])
+            ->assertSet('rooms.0.is_first_invoice', true)
+            ->assertSet('rooms.0.rent', 16.0) // 15 → 30 Nov, $1 a day
+            ->set('rooms.0.utilities.0.new_reading', '150')
+            ->call('createInvoices')
+            ->assertSet('resultSummary.created', 1);
+
+        $this->assertSame(16.0, $this->rentLine($rental, '2026-11-15'));
+    }
+
+    /**
+     * "Other charges" (owner, 2026-11-30): optional one-off lines on this invoice only —
+     * one added (a repair), one taken off (a discount, saved as a negative line).
+     */
+    public function test_other_charges_add_and_take_off_on_this_invoice_only(): void
+    {
+        Carbon::setTestNow('2026-11-30 09:00:00');
+
+        $landlord = $this->landlord();
+        $property = $this->billingProperty($landlord);
+        $rental = $this->rental($landlord, $property, 'A-1', 'Dara');
+        $rental->update(['start_date' => '2026-11-15', 'monthly_rent' => 30]);
+
+        $this->signIn($landlord, $property);
+
+        $component = Livewire::test(CreateInvoice::class, ['unit' => $rental->unit])
+            ->set('rooms.0.utilities.0.new_reading', '0')
+            ->call('addExtra', 'repair')
+            ->set('extras.0.label', 'Fix door')
+            ->set('extras.0.amount', '10')
+            ->call('addExtra', 'discount')
+            ->assertSet('extras.1.label', __('Discount'))
+            ->assertSet('extras.1.sign', 'off')
+            ->set('extras.1.amount', '5')
+            ->assertSee('− $5.00')
+            ->assertSeeHtml('id="m2-invoice-total">$21.00<') // 16 rent + 10 − 5
+            ->call('openCreateConfirmation')
+            ->assertHasNoErrors()
+            ->assertSet('showCreateConfirmation', true)
+            ->call('createInvoices')
+            ->assertSet('resultSummary.created', 1)
+            ->assertSet('extras', []);
+
+        $invoice = Invoice::where('rental_id', $rental->id)->sole();
+        $extra = $invoice->lines()->where('line_type', InvoiceLineType::AdHoc)->orderBy('id')->get();
+        $this->assertSame(['Fix door', __('Discount')], $extra->pluck('description')->all());
+        $this->assertSame([10.0, -5.0], $extra->map(fn ($line) => (float) $line->amount)->all());
+        $this->assertSame(['fee', 'discount'], $extra->pluck('billing_classification')->all());
+        $this->assertSame(21.0, (float) $invoice->fresh()->amount_due);
+    }
+
+    public function test_an_other_charge_needs_a_name_and_an_amount_and_cannot_take_off_more_than_the_bill(): void
+    {
+        Carbon::setTestNow('2026-11-30 09:00:00');
+
+        $landlord = $this->landlord();
+        $property = $this->billingProperty($landlord);
+        $rental = $this->rental($landlord, $property, 'A-1', 'Dara');
+        $rental->update(['start_date' => '2026-11-15', 'monthly_rent' => 30]);
+
+        $this->signIn($landlord, $property);
+
+        Livewire::test(CreateInvoice::class, ['unit' => $rental->unit])
+            ->set('rooms.0.utilities.0.new_reading', '0')
+            ->call('addExtra')
+            ->call('openCreateConfirmation')
+            ->assertHasErrors(['extras.0.label' => 'required', 'extras.0.amount' => 'required'])
+            ->assertSet('showCreateConfirmation', false)
+            ->set('extras.0.label', 'Discount')
+            ->set('extras.0.sign', 'off')
+            ->set('extras.0.amount', '20') // the bill is only $16
+            ->call('createInvoices')
+            ->assertHasErrors('extras')
+            ->assertSee(__('You cannot take off more than the bill.'))
+            ->call('removeExtra', 0)
+            ->assertSet('extras', [])
+            ->call('createInvoices')
+            ->assertHasNoErrors()
+            ->assertSet('resultSummary.created', 1);
+
+        $invoice = Invoice::where('rental_id', $rental->id)->sole();
+        $this->assertFalse($invoice->lines()->where('line_type', InvoiceLineType::AdHoc)->exists());
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    private function moveInBill(Rental $rental, string $start, string $end): Invoice
+    {
+        return Invoice::create([
+            'rental_id' => $rental->id,
+            'property_id' => $rental->property_id,
+            'landlord_id' => $rental->landlord_id,
+            'tenant_id' => $rental->tenant_id,
+            'invoice_number' => 'MOVE-'.$rental->id.'-'.$start,
+            'amount_due' => 30,
+            'period_start' => $start,
+            'period_end' => $end,
+            'issue_date' => $start,
+            'payment_status' => InvoiceStatus::Paid,
+        ]);
+    }
+
+    private function rentLine(Rental $rental, string $periodStart): float
+    {
+        $invoice = Invoice::where('rental_id', $rental->id)->whereDate('period_start', $periodStart)->sole();
+
+        return (float) $invoice->lines()->where('line_type', InvoiceLineType::Rent)->sole()->amount;
+    }
+
+    /**
+     * /m2 has no "Monthly billing" switch (owner, 2026-12-01): a property whose
+     * monthly_billing_enabled is off (set in /app) is still billable here.
+     */
+    public function test_a_vacant_room_says_so_and_billing_off_does_not_block_m2(): void
     {
         $landlord = $this->landlord();
         $property = $this->billingProperty($landlord);
@@ -134,7 +323,7 @@ class M2CreateInvoiceTest extends M2TestCase
         $this->signIn($landlord, $property);
 
         Livewire::test(CreateInvoice::class, ['unit' => $vacant->unit->fresh()])->assertSet('step', 'vacant')->assertSeeHtml('id="m2-invoice-vacant"');
-        Livewire::test(CreateInvoice::class, ['unit' => $offRental->unit])->assertSet('step', 'blocked')->assertSeeHtml('id="m2-invoice-blocked"');
+        Livewire::test(CreateInvoice::class, ['unit' => $offRental->unit])->assertSet('step', 'reading')->assertDontSeeHtml('id="m2-invoice-blocked"');
     }
 
     public function test_another_landlords_room_is_not_found_and_a_tampered_rental_is_refused(): void

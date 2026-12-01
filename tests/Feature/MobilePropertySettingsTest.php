@@ -113,8 +113,6 @@ class MobilePropertySettingsTest extends MobileTestCase
         Livewire::test(PropertySettings::class)
             ->set('billing.currency', 'KHR')
             ->set('billing.invoice_prefix', 'RIV')
-            ->set('billing.due_day_of_month', '5')
-            ->set('billing.invoice_due_days', '10')
             ->set('billing.late_fee', '')
             ->set('billing.usd_khr_exchange_rate', '4100')
             ->set('billing.exchange_rate_date', '2026-10-01')
@@ -125,8 +123,6 @@ class MobilePropertySettingsTest extends MobileTestCase
         $setting = PropertySetting::where('property_id', $property->id)->firstOrFail();
         $this->assertSame('KHR', $setting->currency);
         $this->assertSame('RIV', $setting->invoice_prefix);
-        $this->assertSame(5, $setting->due_day_of_month);
-        $this->assertSame(10, $setting->invoice_due_days);
         $this->assertEquals(0, $setting->late_fee);
         $this->assertEquals(4100, $setting->usd_khr_exchange_rate);
         $this->assertSame('2026-10-01', $setting->exchange_rate_date->toDateString());
@@ -138,11 +134,9 @@ class MobilePropertySettingsTest extends MobileTestCase
 
         Livewire::test(PropertySettings::class)
             ->set('billing.currency', 'EUR')
-            ->set('billing.due_day_of_month', '31')
-            ->set('billing.invoice_due_days', '0')
             ->set('billing.usd_khr_exchange_rate', '0')
             ->call('saveBilling')
-            ->assertHasErrors(['billing.currency', 'billing.due_day_of_month', 'billing.invoice_due_days', 'billing.usd_khr_exchange_rate']);
+            ->assertHasErrors(['billing.currency', 'billing.usd_khr_exchange_rate']);
     }
 
     public function test_monthly_billing_switches_on_the_card(): void

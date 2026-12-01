@@ -12,9 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
-use App\Models\Subscription;
 
 class Unit extends Model
 {
@@ -32,7 +32,6 @@ class Unit extends Model
         'room_type',
         'rent_amount',
         'rent_currency',
-        'due_date',
         'status',
         'description',
         'max_occupants',
@@ -42,7 +41,6 @@ class Unit extends Model
     {
         return [
             'rent_amount' => 'decimal:2',
-            'due_date' => 'date',
             'status' => UnitStatus::class,
         ];
     }
@@ -59,6 +57,15 @@ class Unit extends Model
     protected static function booted(): void
     {
         static::creating(function (Unit $unit) {
+            // A whole house is one unit — a second one would mean a second invoice.
+            if ($unit->property_id
+                && Property::withoutGlobalScopes()->find($unit->property_id)?->isWholeHouse()
+                && static::query()->where('property_id', $unit->property_id)->exists()) {
+                throw ValidationException::withMessages([
+                    'room_number' => __('A whole house has only one unit.'),
+                ]);
+            }
+
             if ($unit->landlord_id) {
                 SubscriptionService::assertWithinUnitCap(
                     User::find($unit->landlord_id),

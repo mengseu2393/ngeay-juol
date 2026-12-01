@@ -39,14 +39,14 @@
                 @foreach ($rows as $row)
                     @php $property = $row['property']; @endphp
                     <a href="{{ route('m2.dashboard.property', $property) }}" wire:navigate class="m2a-row" wire:key="m2-dash-prop-{{ $property->id }}" id="m2-dash-property-{{ $property->id }}">
-                        <span class="m2a-dot {{ $row['late'] > 0 ? 'is-late' : ($row['owing'] > 0 ? 'is-soon' : 'is-ok') }}"></span>
+                        <span class="m2a-dot {{ $row['owing'] > 0 ? 'is-soon' : 'is-ok' }}"></span>
                         <span class="m2a-t">
                             <b class="m2-trunc">{{ $property->name }}</b>
                             <span>{{ __(':rooms rooms · :occupied occupied', ['rooms' => $property->units_count, 'occupied' => $property->occupied_count]) }}</span>
                         </span>
                         <span class="m2a-r">
                             <b class="m2-num">{{ Money::format($row['income'], $row['currency']) }}</b>
-                            <span class="{{ $row['late'] > 0 ? 'is-late' : '' }}">{{ $row['late'] > 0 ? __(':count late', ['count' => $row['late']]) : ($row['owing'] > 0 ? __(':count due', ['count' => $row['owing']]) : __('Paid up')) }}</span>
+                            <span>{{ $row['owing'] > 0 ? __(':count due', ['count' => $row['owing']]) : __('Paid up') }}</span>
                         </span>
                         {!! $chev !!}
                     </a>

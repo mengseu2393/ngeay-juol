@@ -66,8 +66,6 @@
 
             <dl class="rw-m-card py-1">
                 <div class="rw-m-prop-row"><dt class="text-slate-500 dark:text-slate-400">{{ __('Currency') }}</dt><dd class="text-right font-medium">{{ $currencies[$setting->currency] ?? $setting->currency }}</dd></div>
-                <div class="rw-m-prop-row"><dt class="text-slate-500 dark:text-slate-400">{{ __('Due day of month') }}</dt><dd class="text-right font-medium">{!! $setting->due_day_of_month ? e($setting->due_day_of_month) : $notSet !!}</dd></div>
-                <div class="rw-m-prop-row"><dt class="text-slate-500 dark:text-slate-400">{{ __('Invoice due after') }}</dt><dd class="text-right font-medium">{!! $setting->invoice_due_days ? e(__(':count days', ['count' => $setting->invoice_due_days])) : $notSet !!}</dd></div>
                 <div class="rw-m-prop-row"><dt class="text-slate-500 dark:text-slate-400">{{ __('Late fee') }}</dt><dd class="text-right font-medium">{{ Money::format((float) $setting->late_fee, $setting->currency) }}</dd></div>
                 <div class="rw-m-prop-row items-start">
                     <dt class="shrink-0 text-slate-500 dark:text-slate-400">{{ __('Exchange rate') }}</dt>
@@ -241,20 +239,6 @@
                     <p class="{{ $hint }}">{{ __('Used as the default when creating rooms, utilities, and fees. Existing prices keep their own currency.') }}</p>
                     @error('billing.currency') <p class="{{ $error }}">{{ $message }}</p> @enderror
                 </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label for="rw-m-prop-due-day" class="{{ $label }}">{{ __('Due day of month') }}</label>
-                        <input type="number" id="rw-m-prop-due-day" wire:model="billing.due_day_of_month" class="rw-m-input" inputmode="numeric" min="1" max="28" autocomplete="off">
-                        @error('billing.due_day_of_month') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label for="rw-m-prop-due-days" class="{{ $label }}">{{ __('Days to pay') }}</label>
-                        <input type="number" id="rw-m-prop-due-days" wire:model="billing.invoice_due_days" class="rw-m-input" inputmode="numeric" min="1" autocomplete="off">
-                        @error('billing.invoice_due_days') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-                <p class="-mt-2 text-sm text-slate-500 dark:text-slate-400">{{ __('Number of days after the issue date before the invoice becomes overdue.') }}</p>
 
                 <div>
                     <label for="rw-m-prop-late-fee" class="{{ $label }}">{{ __('Late fee') }}</label>

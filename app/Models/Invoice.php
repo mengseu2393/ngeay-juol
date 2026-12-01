@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +48,7 @@ class Invoice extends Model
         'period_start',
         'period_end',
         'issue_date',
-        'due_date',
+        'due_date', // legacy: no longer set; old invoices keep theirs
         'payment_status',
         'notes',
     ];
@@ -185,14 +186,13 @@ class Invoice extends Model
                 return InvoiceStatus::Draft;
             }
 
-            // Nothing owed (e.g. a $0 rent) means nothing to collect — settled, never overdue.
+            // Nothing owed (e.g. a $0 rent) means nothing to collect — settled.
             if ($totalUsd <= 0.0 && $totalKhr <= 0.0) {
                 return InvoiceStatus::Paid;
             }
 
-            return ($this->due_date && $this->due_date->isPast())
-                ? InvoiceStatus::Overdue
-                : InvoiceStatus::Pending;
+            // Invoices have no due date, so an unpaid one is only ever Pending — never Overdue.
+            return InvoiceStatus::Pending;
         }
 
         if (($totalUsd > 0 && $paidUsd + 0.005 >= $totalUsd) || ($totalKhr > 0 && $paidKhr + 0.5 >= $totalKhr)) {
@@ -316,6 +316,12 @@ class Invoice extends Model
     public function resolveLandlordId(): ?int
     {
         return Rental::withoutGlobalScopes()->whereKey($this->rental_id)->value('landlord_id');
+    }
+
+    /** The booking money that was paid early and shows on this (first) invoice, if any. */
+    public function booking(): HasOne
+    {
+        return $this->hasOne(Booking::class, 'applied_invoice_id');
     }
 
     protected static function booted(): void

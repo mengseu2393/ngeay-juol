@@ -744,6 +744,11 @@ html:not(.dark) .m2a-ico { background: #d3eee0; color: #0b6b4a; }
 .m2a-main > .m2a-h:first-child { margin-top: 8px; }
 .m2a-row .m2-title { font-weight: 600; font-size: 15px; line-height: 1.4; }
 .m2a-row .m2-sub { font-weight: 400; font-size: 12.5px; color: var(--m2-muted); }
+/* A row with a label + a group of pills (Settings: Appearance, Language). On a narrow phone the label keeps its
+   full width and the pills drop to their own line, right-aligned, instead of squeezing the label to nothing. */
+.m2a-row.m2a-choice { flex-wrap: wrap; row-gap: 10px; }
+.m2a-choice > .m2-title { flex: 1 0 auto; min-width: 0; }
+.m2a-choice > .m2a-pills { gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .m2a-chip.is-info, .m2a-chip.is-e { background: var(--m2-idle-bg, var(--a-idle)); color: var(--m2-muted); }
 .m2a-chip.is-w { background: var(--m2-brand-soft); color: var(--m2-brand); }
 .m2a-chip.is-e { background: var(--m2-warn-soft); color: var(--m2-warn); }
@@ -953,3 +958,26 @@ html.dark .m2-setup-steps li.is-current { color: #0d4a35; }
 .m2-rg-remove { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: var(--m2-bad-soft); color: var(--m2-bad); cursor: pointer; }
 .m2-rg-remove svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .m2-rg-add { display: block; width: 100%; min-height: 46px; border: 1.5px dashed var(--m2-line); border-radius: 14px; background: transparent; color: var(--m2-brand); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+
+/* ── Create invoice: "Other charges" rows (name + remove, then add/take off + amount) ── */
+.m2-x + .m2-x { padding-top: 12px; border-top: 1px solid var(--m2-line); }
+.m2-x-top, .m2-x-bot { display: flex; align-items: center; gap: 8px; }
+.m2-x-bot { margin-top: 8px; }
+.m2-x-top .m2-input { flex: 1; min-width: 0; min-height: 42px; }
+.m2-x-top .m2-rg-remove { flex: none; }
+.m2-x-sign { display: flex; gap: 6px; flex: none; }
+.m2-x-sign .m2-pill { min-height: 42px; padding: 0 12px; }
+.m2-x-amt { flex: 1; min-width: 0; min-height: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.m2-x-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.m2-x-picks .m2-pill { min-height: 34px; padding: 0 12px; font-size: 12.5px; }
+
+/* Home: "rooms still need this month's invoice" reminder — an amber card that opens into the room list. */
+.m2a-alert { margin-top: 12px; border-radius: 16px; background: var(--m2-warn-soft); border: 1px solid color-mix(in srgb, var(--m2-warn) 35%, transparent); overflow: hidden; }
+.m2a-alert > summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.m2a-alert > summary::-webkit-details-marker { display: none; }
+.m2a-alert > summary > .m2a-i { flex: none; width: 24px; height: 24px; color: var(--m2-warn); }
+.m2a-alert > summary .m2a-t b { color: var(--m2-warn); font-size: 14.5px; line-height: 1.4; }
+.m2a-alert > summary .m2a-chev { transition: transform .15s; }
+.m2a-alert[open] > summary .m2a-chev { transform: rotate(90deg); }
+.m2a-alert > .m2a-list { margin: 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--m2-warn) 25%, transparent); border-radius: 0; }

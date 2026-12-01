@@ -102,7 +102,6 @@ class UnitResource extends Resource implements HasShieldPermissions
                         ->default(fn () => ActiveProperty::id() ? Money::forPropertyId(ActiveProperty::id()) : 'USD')
                         ->required(),
                 ]),
-            Forms\Components\DatePicker::make('due_date'),
             Forms\Components\Select::make('status')->options(UnitStatus::class)->default(UnitStatus::Available)->required(),
             Forms\Components\TextInput::make('max_occupants')
                 ->label(__('Max occupants'))

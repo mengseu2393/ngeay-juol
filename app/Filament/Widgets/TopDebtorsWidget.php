@@ -5,11 +5,9 @@ namespace App\Filament\Widgets;
 use App\Filament\Resources\RentalResource;
 use App\Filament\Widgets\Concerns\HasActivePropertyScope;
 use App\Filament\Widgets\Concerns\OrdersByPrecomputedRank;
-use App\Models\Invoice;
 use App\Models\Rental;
 use App\Providers\Filament\LandlordPanelProvider;
 use App\Support\Receivables;
-use Carbon\Carbon;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
@@ -17,10 +15,8 @@ use Filament\Widgets\TableWidget as BaseWidget;
 /**
  * Who owes money, biggest first — the people, not the paperwork.
  *
- * {@see OverdueInvoicesWidget} lists overdue *documents*; a tenant three months
- * behind appears there as three unrelated rows. Chasing happens by phone, one
- * person at a time, so this rolls every open invoice up to the tenancy and puts
- * a dialable number on each row.
+ * Chasing happens by phone, one person at a time, so this rolls every open
+ * invoice up to the tenancy and puts a dialable number on each row.
  *
  * Balances are rolled up in PHP through {@see Receivables} rather than summed in
  * SQL. Invoices predating the multi-currency columns carry NULL total_usd and
@@ -38,7 +34,7 @@ class TopDebtorsWidget extends BaseWidget
 
     private const LIMIT = 8;
 
-    /** @var array<int, array{usd: float, khr: float, count: int, oldest_due: ?Carbon}>|null */
+    /** @var array<int, array{usd: float, khr: float, count: int}>|null */
     private ?array $debts = null;
 
     public function getHeading(): string
@@ -80,29 +76,6 @@ class TopDebtorsWidget extends BaseWidget
                     ->badge()
                     ->color('gray'),
 
-                Tables\Columns\TextColumn::make('oldest_due')
-                    ->label(__('Oldest due'))
-                    ->getStateUsing(function (Rental $record) use ($debts): string {
-                        $days = self::daysLate($debts[$record->getKey()]['oldest_due'] ?? null);
-
-                        return match (true) {
-                            $days === null => '—',
-                            $days > 0 => __(':count days late', ['count' => $days]),
-                            default => __('not due yet'),
-                        };
-                    })
-                    ->badge()
-                    ->color(function (Rental $record) use ($debts): string {
-                        $days = self::daysLate($debts[$record->getKey()]['oldest_due'] ?? null);
-
-                        return match (true) {
-                            $days === null => 'gray',
-                            $days > 60 => 'danger',
-                            $days > 0 => 'warning',
-                            default => 'gray',
-                        };
-                    }),
-
                 Tables\Columns\TextColumn::make('balance')
                     ->label(__('Balance'))
                     ->getStateUsing(fn (Rental $record): string => Receivables::format(
@@ -140,7 +113,7 @@ class TopDebtorsWidget extends BaseWidget
     /**
      * Open balance per tenancy, largest first, capped at {@see self::LIMIT}.
      *
-     * @return array<int, array{usd: float, khr: float, count: int, oldest_due: ?Carbon}>
+     * @return array<int, array{usd: float, khr: float, count: int}>
      */
     private function debts(): array
     {
@@ -157,16 +130,10 @@ class TopDebtorsWidget extends BaseWidget
         foreach ($byRental as $rentalId => $invoices) {
             $usd = 0.0;
             $khr = 0.0;
-            $oldestDue = null;
 
             foreach ($invoices as $invoice) {
                 $usd += $invoice->balance_usd;
                 $khr += $invoice->balance_khr;
-
-                if (Invoice::isPlausibleDate($invoice->due_date)
-                    && ($oldestDue === null || $invoice->due_date->lt($oldestDue))) {
-                    $oldestDue = $invoice->due_date;
-                }
             }
 
             if ($usd <= 0.0 && $khr <= 0.0) {
@@ -177,22 +144,12 @@ class TopDebtorsWidget extends BaseWidget
                 'usd' => round($usd, 2),
                 'khr' => round($khr, 0),
                 'count' => $invoices->count(),
-                'oldest_due' => $oldestDue,
             ];
         }
 
         uasort($debts, fn (array $a, array $b) => $b['usd'] <=> $a['usd'] ?: $b['khr'] <=> $a['khr']);
 
         return $this->debts = array_slice($debts, 0, self::LIMIT, true);
-    }
-
-    private static function daysLate(?Carbon $dueDate): ?int
-    {
-        if ($dueDate === null) {
-            return null;
-        }
-
-        return (int) $dueDate->copy()->startOfDay()->diffInDays(now()->startOfDay(), false);
     }
 
     private static function phoneOf(Rental $rental): ?string

@@ -187,9 +187,20 @@
             <section class="rw-setup-card" wire:key="rooms-{{ $propertyId }}">
                 <div class="rw-setup-card__head">
                     <h2 class="rw-setup-card__title">{{ $this->propertyName($propertyId) }}</h2>
-                    <span class="rw-setup-badge">{{ count($config['grid']) }} {{ __('rooms') }}</span>
+                    <span class="rw-setup-badge">{{ $this->isWholeHouse($propertyId) ? __('Whole house') : count($config['grid']).' '.__('rooms') }}</span>
                 </div>
 
+                @if ($this->isWholeHouse($propertyId))
+                    <div class="rw-setup-field">
+                        <label class="rw-sm-label" for="r-{{ $propertyId }}-price">{{ __('Rent per month') }}</label>
+                        <div class="rw-setup-money">
+                            <span class="rw-setup-money__symbol">{{ $this->currencySymbol($propertyId) }}</span>
+                            <input id="r-{{ $propertyId }}-price" type="number" inputmode="decimal" step="any" min="0" class="rw-sm-input" wire:model="rooms.{{ $propertyId }}.price">
+                        </div>
+                    </div>
+                    <p class="rw-setup-hint">{{ __('A whole house is let as one, with one invoice a month.') }}</p>
+                    @error("rooms.$propertyId.price") <p class="rw-sm-error">{{ $message }}</p> @enderror
+                @else
                 <div class="rw-setup-generator">
                     <div class="rw-setup-field">
                         <label class="rw-sm-label" for="r-{{ $propertyId }}-floors">{{ __('Floors') }}</label>
@@ -240,6 +251,7 @@
                 @endif
 
                 <button type="button" class="rw-setup-add rw-setup-add--small" wire:click="addRoom({{ $propertyId }})">+ {{ __('Add a room') }}</button>
+                @endif
             </section>
         @endforeach
     @endif

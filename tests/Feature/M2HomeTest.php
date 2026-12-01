@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\InvoiceStatus;
+use App\Enums\RentalStatus;
 use App\Livewire\M2\DashboardProperty;
 use App\Livewire\M2\Home;
+use App\Services\PropertySettingsService;
 use App\Support\ActiveProperty;
 use Carbon\Carbon;
 use Livewire\Livewire;
@@ -16,6 +18,73 @@ use Livewire\Livewire;
  */
 class M2HomeTest extends M2TestCase
 {
+    /**
+     * /m2 has no "Monthly billing" switch (owner, 2026-12-01). Instead Home reminds the
+     * landlord which rooms still need this month's invoice: a tenancy with no invoice
+     * issued this calendar month (a cancelled one doesn't count), each linking to its
+     * Create invoice. Vacated rooms and other landlords' rooms never show.
+     */
+    public function test_home_reminds_which_rooms_still_need_this_months_invoice(): void
+    {
+        $landlord = $this->landlord();
+        $property = $this->property($landlord);
+        $billed = $this->rental($landlord, $property, 'A-1', 'Dara');
+        $this->invoice($billed, 'INV-1', 300, InvoiceStatus::Pending, Carbon::parse('2026-10-05'));
+        $lastMonth = $this->rental($landlord, $property, 'A-2', 'Sokha');
+        $this->invoice($lastMonth, 'INV-2', 300, InvoiceStatus::Paid, Carbon::parse('2026-09-20'));
+        $never = $this->rental($landlord, $property, 'A-3', 'Vanna');
+        $cancelled = $this->rental($landlord, $property, 'A-4', 'Bopha');
+        $this->invoice($cancelled, 'INV-4', 300, InvoiceStatus::Cancelled, Carbon::parse('2026-10-02'));
+        $vacated = $this->rental($landlord, $property, 'A-5', 'Kosal');
+        $vacated->update(['status' => RentalStatus::Vacated]);
+
+        $stranger = $this->landlord();
+        $this->rental($stranger, $this->property($stranger, 'Theirs'), 'Z-1', 'Zed');
+
+        $this->signIn($landlord, $property);
+
+        Livewire::test(Home::class)
+            ->assertViewHas('unbilled', fn ($rentals) => $rentals->pluck('id')->all() === [$lastMonth->id, $never->id, $cancelled->id])
+            ->assertSeeHtml('id="m2-unbilled"')
+            ->assertSee(__(':count rooms still need a :month invoice', ['count' => 3, 'month' => now()->translatedFormat('F')]))
+            ->assertSeeHtml('href="'.route('m2.invoice.create', $never->unit_id).'"')
+            ->assertDontSeeHtml('id="m2-unbilled-'.$billed->unit_id.'"')
+            ->assertDontSeeHtml('id="m2-unbilled-'.$vacated->unit_id.'"');
+
+        // Every room billed this month: no reminder.
+        foreach ([$lastMonth, $never, $cancelled] as $i => $rental) {
+            $this->invoice($rental, 'INV-N'.$i, 300, InvoiceStatus::Pending, Carbon::parse('2026-10-13'));
+        }
+
+        Livewire::test(Home::class)->assertDontSeeHtml('id="m2-unbilled"');
+    }
+
+    /**
+     * "Invoice reminder" on /m2 Rent & move-in (owner, 2026-12-01): on by default, and a
+     * property with it off never shows in Home's reminder, while the others still do.
+     */
+    public function test_a_property_with_the_invoice_reminder_off_is_left_out(): void
+    {
+        $landlord = $this->landlord();
+        $quiet = $this->property($landlord, 'Quiet');
+        $loud = $this->property($landlord, 'Loud');
+        $this->rental($landlord, $quiet, 'Q-1', 'Dara');
+        $loudRental = $this->rental($landlord, $loud, 'L-1', 'Sokha');
+
+        $this->assertTrue((bool) app(PropertySettingsService::class)->forProperty($loud->id)->invoice_reminder_enabled);
+        app(PropertySettingsService::class)->forProperty($quiet->id)->update(['invoice_reminder_enabled' => false]);
+
+        $this->signIn($landlord, $loud);
+
+        Livewire::test(Home::class)
+            ->assertViewHas('unbilled', fn ($rentals) => $rentals->pluck('id')->all() === [$loudRental->id])
+            ->assertSee(__('1 room still needs a :month invoice', ['month' => now()->translatedFormat('F')]));
+
+        app(PropertySettingsService::class)->forProperty($loud->id)->update(['invoice_reminder_enabled' => false]);
+
+        Livewire::test(Home::class)->assertDontSeeHtml('id="m2-unbilled"');
+    }
+
     public function test_rooms_are_ordered_by_what_they_owe_longest_waiting_first(): void
     {
         $landlord = $this->landlord();
@@ -25,14 +94,14 @@ class M2HomeTest extends M2TestCase
         $slightlyLate = $this->rental($landlord, $property, 'A-3', 'Vanna');
         $this->invoice($paidUp, 'INV-1', 300, InvoiceStatus::Paid);
         $this->invoice($slightlyLate, 'INV-3', 300, InvoiceStatus::Pending, Carbon::parse('2026-10-05'));
-        $this->invoice($veryLate, 'INV-2', 300, InvoiceStatus::Overdue, Carbon::parse('2026-09-01'));
+        $this->invoice($veryLate, 'INV-2', 300, InvoiceStatus::Pending, Carbon::parse('2026-09-01'));
 
         $this->signIn($landlord, $property);
 
         Livewire::test(Home::class)
             ->assertViewHas('rooms', fn ($rooms) => $rooms->pluck('room_number')->all() === ['A-2', 'A-3', 'A-1'])
-            ->assertSee(__(':days days late', ['days' => 35]))
-            ->assertSee(__(':days days late', ['days' => 1]));
+            ->assertSee(__('Billed :date', ['date' => Carbon::parse('2026-09-01')->translatedFormat('d M')]))
+            ->assertSee(__('Billed :date', ['date' => Carbon::parse('2026-10-05')->translatedFormat('d M')]));
     }
 
     /**
@@ -94,7 +163,7 @@ class M2HomeTest extends M2TestCase
     }
 
     /**
-     * Style B hero: the bar shows what is still to collect and three counters (late / due soon / paid up),
+     * Style B hero: the bar shows what is still to collect and two counters (owing / paid up),
      * all derived from the same per-room dues the list is ordered by.
      */
     public function test_the_hero_summarises_what_is_owed_and_counts_rooms_by_state(): void
@@ -105,14 +174,14 @@ class M2HomeTest extends M2TestCase
         $late = $this->rental($landlord, $property, 'A-2', 'Sokha');
         $soon = $this->rental($landlord, $property, 'A-3', 'Vanna');
         $this->invoice($paidUp, 'INV-1', 300, InvoiceStatus::Paid);
-        $this->invoice($late, 'INV-2', 300, InvoiceStatus::Overdue, Carbon::parse('2026-09-01'));
-        $this->invoice($soon, 'INV-3', 300, InvoiceStatus::Pending, Carbon::parse('2099-01-01'));
+        $this->invoice($late, 'INV-2', 300, InvoiceStatus::Pending, Carbon::parse('2026-09-01'));
+        $this->invoice($soon, 'INV-3', 300, InvoiceStatus::Pending, Carbon::parse('2026-10-05'));
 
         $this->signIn($landlord, $property);
 
         Livewire::test(Home::class)
             ->assertSeeHtml('id="m2a-sum"')
-            ->assertViewHas('summary', fn ($s) => $s['late'] === 1 && $s['soon'] === 1 && $s['paid'] === 1 && $s['total'] === 600.0)
+            ->assertViewHas('summary', fn ($s) => $s['owing'] === 2 && $s['paid'] === 1 && $s['total'] === 600.0)
             ->assertSee('$600.00')
             ->assertDontSee('៛');
     }
@@ -177,7 +246,7 @@ class M2HomeTest extends M2TestCase
         $second = $this->property($landlord, 'KV Residence');
         $this->rental($landlord, $first, 'A-1', 'Dara');
         $late = $this->rental($landlord, $second, 'B-7', 'Bopha');
-        $this->invoice($late, 'INV-B', 300, InvoiceStatus::Overdue, Carbon::parse('2026-09-01'));
+        $this->invoice($late, 'INV-B', 300, InvoiceStatus::Pending, Carbon::parse('2026-09-01'));
         $stranger = $this->landlord();
         $this->rental($stranger, $this->property($stranger, 'Theirs'), 'Z-9', 'Zed');
 

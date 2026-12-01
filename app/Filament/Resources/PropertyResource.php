@@ -156,7 +156,6 @@ class PropertyResource extends Resource
                                 ->whereIn('payment_status', [
                                     InvoiceStatus::Pending->value,
                                     InvoiceStatus::Partial->value,
-                                    InvoiceStatus::Overdue->value,
                                 ])
                                 ->get();
 
@@ -211,7 +210,7 @@ class PropertyResource extends Resource
                 ->contentGrid(['default' => 1])
                 ->recordClasses('rw-sm-prop-record')
                 ->filters([
-                    Tables\Filters\SelectFilter::make('property_type')->options(PropertyType::class),
+                    Tables\Filters\SelectFilter::make('property_type')->options(PropertyType::offeredOptions()),
                 ])
                 ->actions([
                     RowActionGroup::make([
@@ -258,7 +257,7 @@ class PropertyResource extends Resource
                     ->from('md'),
             ])
             ->filters([
-                Tables\Filters\SelectFilter::make('property_type')->options(PropertyType::class),
+                Tables\Filters\SelectFilter::make('property_type')->options(PropertyType::offeredOptions()),
                 Tables\Filters\TrashedFilter::make(),
             ])
             ->actions([

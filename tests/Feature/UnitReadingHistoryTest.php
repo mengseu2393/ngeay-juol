@@ -233,7 +233,6 @@ class UnitReadingHistoryTest extends TestCase
             'period_start' => '2026-02-01',
             'period_end' => '2026-02-28',
             'issue_date' => '2026-02-21',
-            'due_date' => '2026-03-01',
             'payment_status' => $status,
         ]);
 

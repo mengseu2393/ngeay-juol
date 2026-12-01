@@ -29,7 +29,6 @@ class PropertySettingsServiceTest extends MobileTestCase
         app(PropertySettingsService::class)->forProperty($property->id);
 
         $this->assertSame(1, PropertySetting::where('property_id', $property->id)->count());
-        $this->assertSame(7, $setting->due_day_of_month);
         $this->assertSame(FirstMonthBillingMode::FullMonth, $setting->fresh()->first_month_billing_mode);
         $this->assertTrue($setting->fresh()->monthly_billing_enabled);
     }
@@ -92,14 +91,14 @@ class PropertySettingsServiceTest extends MobileTestCase
 
         Livewire::test(PropertySettings::class)
             ->set('data.invoice_prefix', 'DESK')
-            ->set('data.due_day_of_month', 10)
+            ->set('data.late_fee', 5)
             ->set('data.move_in_preset', 'first_last')
             ->call('save')
             ->assertHasNoErrors();
 
         $setting = PropertySetting::where('property_id', $property->id)->firstOrFail();
         $this->assertSame('DESK', $setting->invoice_prefix);
-        $this->assertSame(10, $setting->due_day_of_month);
+        $this->assertEquals(5, $setting->late_fee);
         $this->assertTrue(MoveInRule::where('property_id', $property->id)->where('name', 'Last-month rent credit')->where('is_active', true)->exists());
     }
 }

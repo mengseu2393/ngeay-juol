@@ -86,6 +86,41 @@ class AddPropertyTest extends TestCase
         $this->assertSame(2, Unit::where('property_id', $existing->id)->count());
     }
 
+    /**
+     * A whole house skips the floors × rooms grid: the wizard asks for one rent and
+     * saves one unit, so it bills one invoice a month.
+     */
+    public function test_a_whole_house_saves_one_unit_from_a_single_rent(): void
+    {
+        [$landlord] = $this->landlordWithProperty();
+
+        Livewire::actingAs($landlord)
+            ->test(AddProperty::class)
+            ->set('properties.0.name', 'Lake House')
+            ->set('properties.0.property_type', PropertyType::House->value)
+            ->call('next')
+            ->assertHasNoErrors()
+            ->tap(function ($c) {
+                $id = Property::where('name', 'Lake House')->value('id');
+                foreach (array_keys($c->get("utilities.$id")) as $j) {
+                    $c->set("utilities.$id.$j.rate", 1);
+                }
+            })
+            ->call('next')
+            ->assertSet('step', 4)
+            ->tap(function ($c) {
+                $id = Property::where('name', 'Lake House')->value('id');
+                $c->set("rooms.$id.price", 750);
+            })
+            ->call('next')
+            ->assertHasNoErrors();
+
+        $house = Property::where('name', 'Lake House')->firstOrFail();
+        $units = Unit::where('property_id', $house->id)->get();
+        $this->assertCount(1, $units);
+        $this->assertEquals(750, $units->first()->rent_amount);
+    }
+
     public function test_it_never_edits_or_deletes_the_landlords_other_properties(): void
     {
         [$landlord, $existing] = $this->landlordWithProperty();

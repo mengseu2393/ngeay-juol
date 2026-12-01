@@ -475,7 +475,6 @@ class SimpleModeTest extends TestCase
             'period_start' => now()->startOfMonth(),
             'period_end' => now()->endOfMonth(),
             'issue_date' => now(),
-            'due_date' => now()->addDays(7),
             'payment_status' => InvoiceStatus::Pending,
         ]);
 
@@ -1147,7 +1146,6 @@ class SimpleModeTest extends TestCase
             'period_start' => now()->startOfMonth(),
             'period_end' => now()->endOfMonth(),
             'issue_date' => now(),
-            'due_date' => now()->addDays(7),
             'payment_status' => InvoiceStatus::Pending,
         ]);
 

@@ -49,7 +49,7 @@ class PropertySettings extends Component
     /** @var array{name: string, property_type: int|string, address_line: string, city: string, district: string, commune: string, village: string} */
     public array $details = [];
 
-    /** @var array{currency: string, invoice_prefix: string, due_day_of_month: mixed, invoice_due_days: mixed, late_fee: mixed, usd_khr_exchange_rate: mixed, exchange_rate_date: string} */
+    /** @var array{currency: string, invoice_prefix: string, late_fee: mixed, usd_khr_exchange_rate: mixed, exchange_rate_date: string} */
     public array $billing = [];
 
     /** @var array{first_month_billing_mode: string, proration_cutoff_day: mixed, require_first_month_upfront: bool, move_in_preset: string, create_invoice_on_move_in: bool, upfront_deposit_months: int|string} */
@@ -107,6 +107,7 @@ class PropertySettings extends Component
         ]);
 
         $property->update(PropertySetupService::propertyAttributes($this->details));
+        app(PropertySetupService::class)->ensureWholeHouseUnit($property->refresh());
 
         $this->saved('prop-details', __('Property details saved'));
     }
@@ -136,16 +137,12 @@ class PropertySettings extends Component
         $data = $this->validate([
             'billing.currency' => ['required', Rule::in(PropertySetupService::currencies())],
             'billing.invoice_prefix' => ['nullable', 'string', 'max:50'],
-            'billing.due_day_of_month' => ['nullable', 'integer', 'min:1', 'max:28'],
-            'billing.invoice_due_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'billing.late_fee' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'billing.usd_khr_exchange_rate' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
             'billing.exchange_rate_date' => ['nullable', 'date'],
         ], [], [
             'billing.currency' => __('Currency'),
             'billing.invoice_prefix' => __('Invoice prefix'),
-            'billing.due_day_of_month' => __('Due day of month'),
-            'billing.invoice_due_days' => __('Invoice Due Duration (Days)'),
             'billing.late_fee' => __('Late fee'),
             'billing.usd_khr_exchange_rate' => __('USD to KHR exchange rate'),
             'billing.exchange_rate_date' => __('Exchange rate date'),
@@ -156,8 +153,6 @@ class PropertySettings extends Component
         app(PropertySettingsService::class)->save($this->setting(), [
             'currency' => $data['currency'],
             'invoice_prefix' => filled($data['invoice_prefix']) ? trim($data['invoice_prefix']) : null,
-            'due_day_of_month' => $blankToNull($data['due_day_of_month']),
-            'invoice_due_days' => $blankToNull($data['invoice_due_days']),
             'late_fee' => filled($data['late_fee']) ? $data['late_fee'] : 0,
             'usd_khr_exchange_rate' => $blankToNull($data['usd_khr_exchange_rate']),
             'exchange_rate_date' => $blankToNull($data['exchange_rate_date']),
@@ -179,6 +174,20 @@ class PropertySettings extends Component
         app(PropertySettingsService::class)->save($this->setting(), ['monthly_billing_enabled' => $enabled]);
 
         $this->dispatch('rw-m-toast', message: $enabled ? __('Monthly billing turned on') : __('Monthly billing turned off'));
+
+        return true;
+    }
+
+    /** Booking money is an on/off switch on the Billing card, like monthly billing. */
+    public function setBooking(bool $enabled): bool
+    {
+        if (! $this->writableProperty()) {
+            return false;
+        }
+
+        app(PropertySettingsService::class)->save($this->setting(), ['booking_enabled' => $enabled]);
+
+        $this->dispatch('rw-m-toast', message: $enabled ? __('Holding deposit turned on') : __('Holding deposit turned off'));
 
         return true;
     }
@@ -415,8 +424,6 @@ class PropertySettings extends Component
         $this->billing = [
             'currency' => $setting->currency ?: 'USD',
             'invoice_prefix' => (string) $setting->invoice_prefix,
-            'due_day_of_month' => (string) $setting->due_day_of_month,
-            'invoice_due_days' => (string) $setting->invoice_due_days,
             'late_fee' => $setting->late_fee === null ? '' : static::plainNumber($setting->late_fee),
             'usd_khr_exchange_rate' => $setting->usd_khr_exchange_rate === null ? '' : static::plainNumber($setting->usd_khr_exchange_rate),
             'exchange_rate_date' => (string) $setting->exchange_rate_date?->toDateString(),

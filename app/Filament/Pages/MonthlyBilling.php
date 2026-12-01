@@ -916,10 +916,6 @@ class MonthlyBilling extends Page
             'utility_overrides' => $utilityOverrides,
         ];
 
-        if ($dueDate = $this->determineDueDate($rental, $periodStart)) {
-            $params['due_date'] = $dueDate;
-        }
-
         $invoice = $builder->create($params);
 
         // Advance the schedule only when this run billed the period the
@@ -939,22 +935,6 @@ class MonthlyBilling extends Page
         }
 
         return $invoice;
-    }
-
-    protected function determineDueDate(Rental $rental, Carbon $periodStart): ?Carbon
-    {
-        if (! $rental->unit?->due_date) {
-            return null;
-        }
-
-        $dueDay = Carbon::parse($rental->unit->due_date)->day;
-        $dueDate = $periodStart->copy()->day($dueDay);
-
-        if ($dueDate->isBefore($periodStart)) {
-            $dueDate->addMonth();
-        }
-
-        return $dueDate;
     }
 
     public function dismissLastRun(): void

@@ -234,7 +234,7 @@ class LandlordProvisioningTest extends TestCase
         $this->assertSame('0 / 25', LandlordResource::unitCapUsage($covered->fresh()));
         $this->assertSame('0 / '.__('Unlimited'), LandlordResource::unitCapUsage($uncovered->fresh()));
         $this->assertSame(
-            ['usd' => 0.0, 'khr' => 0.0, 'open' => 0, 'overdue' => 0],
+            ['usd' => 0.0, 'khr' => 0.0, 'open' => 0],
             LandlordResource::receivables($uncovered->fresh()),
         );
     }
@@ -316,18 +316,17 @@ class LandlordProvisioningTest extends TestCase
             'period_start' => '2026-08-01',
             'period_end' => '2026-08-31',
             'issue_date' => '2026-08-01',
-            'due_date' => '2026-08-10',
             'payment_status' => $status,
         ]);
 
         $invoice('INV-PENDING', 300, InvoiceStatus::Pending);
-        $invoice('INV-OVERDUE', 150, InvoiceStatus::Overdue);
+        $invoice('INV-PARTIAL', 150, InvoiceStatus::Partial);
         $invoice('INV-PAID', 999, InvoiceStatus::Paid);
         $invoice('INV-DRAFT', 888, InvoiceStatus::Draft);
         $invoice('INV-CANCELLED', 777, InvoiceStatus::Cancelled);
 
         $this->assertSame(
-            ['usd' => 450.0, 'khr' => 0.0, 'open' => 2, 'overdue' => 1],
+            ['usd' => 450.0, 'khr' => 0.0, 'open' => 2],
             LandlordResource::receivables($landlord->fresh()),
         );
 

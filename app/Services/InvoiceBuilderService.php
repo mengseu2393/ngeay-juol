@@ -4,11 +4,12 @@ namespace App\Services;
 
 use App\Enums\InvoiceLineType;
 use App\Enums\InvoiceStatus;
+use App\Models\BillingRunChargeDecision;
 use App\Models\Invoice;
 use App\Models\PropertySetting;
 use App\Models\Rental;
 use App\Models\UtilityUsage;
-use App\Services\ProratingService;
+use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -46,9 +47,10 @@ class InvoiceBuilderService
      * @param  array{
      *     rental?: Rental, rental_id?: int,
      *     period_start: Carbon|string, period_end: Carbon|string,
-     *     issue_date?: Carbon|string, due_date?: Carbon|string,
+     *     issue_date?: Carbon|string,
      *     include_rent?: bool,
      *     is_first_invoice?: bool,
+     *     rent_amount?: float|string,
      *     usages?: array<int, UtilityUsage|int>,
      *     adhoc?: array<int, array{description: string, amount: float|string}>,
      *     status?: InvoiceStatus, notes?: string|null
@@ -59,17 +61,15 @@ class InvoiceBuilderService
         return DB::transaction(function () use ($data) {
             $rental = $data['rental'] ?? Rental::withoutGlobalScopes()->findOrFail($data['rental_id']);
             $propertySetting = PropertySetting::where('property_id', $rental->property_id)->first();
-            $dueDays = $propertySetting?->invoice_due_days ?? 7;
 
             $periodStart = Carbon::parse($data['period_start']);
             $periodEnd = Carbon::parse($data['period_end']);
             $issueDate = isset($data['issue_date']) ? Carbon::parse($data['issue_date']) : Carbon::now();
-            $dueDate = isset($data['due_date']) ? Carbon::parse($data['due_date']) : $issueDate->copy()->addDays($dueDays);
 
             // 1. Collect all currencies to see if we have mixed currencies and check fallback
-            $rentCurrency = \App\Support\Money::normalize($rental->monthly_rent_currency ?: 'USD');
-            $depositCurrency = \App\Support\Money::normalize($rental->security_deposit_currency ?: $rentCurrency);
-            
+            $rentCurrency = Money::normalize($rental->monthly_rent_currency ?: 'USD');
+            $depositCurrency = Money::normalize($rental->security_deposit_currency ?: $rentCurrency);
+
             $currencies = [];
             if ($data['include_rent'] ?? true) {
                 $currencies[] = $rentCurrency;
@@ -79,10 +79,10 @@ class InvoiceBuilderService
             }
             foreach ($data['usages'] ?? [] as $usage) {
                 $usageModel = $usage instanceof UtilityUsage ? $usage : UtilityUsage::withoutGlobalScopes()->findOrFail($usage);
-                $currencies[] = \App\Support\Money::normalize($usageModel->propertyUtility?->currency ?: 'USD');
+                $currencies[] = Money::normalize($usageModel->propertyUtility?->currency ?: 'USD');
             }
             foreach ($data['adhoc'] ?? [] as $line) {
-                $currencies[] = \App\Support\Money::normalize($line['currency'] ?? ($propertySetting?->currency ?? 'USD'));
+                $currencies[] = Money::normalize($line['currency'] ?? ($propertySetting?->currency ?? 'USD'));
             }
 
             $currencies = array_unique($currencies);
@@ -103,7 +103,7 @@ class InvoiceBuilderService
                 $rateNote = 'Manual rate configured by landlord';
             } else {
                 try {
-                    $exchangeRateService = app(\App\Services\ExchangeRateService::class);
+                    $exchangeRateService = app(ExchangeRateService::class);
                     $nbc = $exchangeRateService->fetchUsdToKhr();
                     $rate = (float) $nbc['rate'];
                     $rateSource = 'NBC';
@@ -117,7 +117,7 @@ class InvoiceBuilderService
                         $rateSource = $propertySetting->exchange_rate_source ?: 'fallback';
                         $rateDate = $propertySetting->exchange_rate_date ? Carbon::parse($propertySetting->exchange_rate_date)->toDateString() : null;
                         $rateFetchedAt = $propertySetting->exchange_rate_fetched_at;
-                        $rateNote = 'Fallback: NBC official fetch failed, using last saved rate (' . ($propertySetting->exchange_rate_source ?: 'NBC') . ')';
+                        $rateNote = 'Fallback: NBC official fetch failed, using last saved rate ('.($propertySetting->exchange_rate_source ?: 'NBC').')';
                     }
                 }
             }
@@ -133,10 +133,9 @@ class InvoiceBuilderService
                 'period_start' => $periodStart,
                 'period_end' => $periodEnd,
                 'issue_date' => $issueDate,
-                'due_date' => $dueDate,
                 'payment_status' => ($data['status'] ?? InvoiceStatus::Pending),
                 'notes' => $data['notes'] ?? null,
-                
+
                 // exchange rate snapshot fields
                 'usd_khr_rate' => $rate,
                 'exchange_rate_source' => $rateSource,
@@ -173,8 +172,8 @@ class InvoiceBuilderService
 
                     // Build a human-readable description that reflects the mode.
                     $mode = $propertySetting?->first_month_billing_mode;
-                    $rentDescription = $mode?->getLabel()
-                        ? 'First month rent (' . $mode->getLabel() . ')'
+                    $rentDescription = $mode?->getLabel() && ! isset($data['rent_amount'])
+                        ? 'First month rent ('.$mode->getLabel().')'
                         : 'First month rent';
 
                     // Add a security deposit line if configured.
@@ -182,21 +181,21 @@ class InvoiceBuilderService
                     // with a later property multiplier change.
                     $depositAmount = (float) ($rental->security_deposit ?: 0);
                     if ($depositAmount > 0) {
-                        $depositUsd = \App\Support\Money::convert($depositAmount, $depositCurrency, 'USD', $lineRate);
-                        $depositKhr = \App\Support\Money::convert($depositAmount, $depositCurrency, 'KHR', $lineRate);
-                        $depositUnitPriceUsd = \App\Support\Money::convert($depositAmount, $depositCurrency, 'USD', $lineRate, 4);
-                        $depositUnitPriceKhr = \App\Support\Money::convert($depositAmount, $depositCurrency, 'KHR', $lineRate, 4);
+                        $depositUsd = Money::convert($depositAmount, $depositCurrency, 'USD', $lineRate);
+                        $depositKhr = Money::convert($depositAmount, $depositCurrency, 'KHR', $lineRate);
+                        $depositUnitPriceUsd = Money::convert($depositAmount, $depositCurrency, 'USD', $lineRate, 4);
+                        $depositUnitPriceKhr = Money::convert($depositAmount, $depositCurrency, 'KHR', $lineRate, 4);
 
                         $invoice->lines()->create([
-                            'line_type'   => InvoiceLineType::AdHoc,
+                            'line_type' => InvoiceLineType::AdHoc,
                             'description' => 'Security deposit',
-                            'quantity'    => 1,
-                            'unit_price'  => $depositAmount,
-                            'amount'      => $depositAmount,
-                            'currency'    => $depositCurrency,
+                            'quantity' => 1,
+                            'unit_price' => $depositAmount,
+                            'amount' => $depositAmount,
+                            'currency' => $depositCurrency,
                             'unit_price_currency' => $depositCurrency,
-                            'amount_usd'  => $depositUsd,
-                            'amount_khr'  => $depositKhr,
+                            'amount_usd' => $depositUsd,
+                            'amount_khr' => $depositKhr,
                             'unit_price_usd' => $depositUnitPriceUsd,
                             'unit_price_khr' => $depositUnitPriceKhr,
                             'exchange_rate' => $rate,
@@ -213,6 +212,11 @@ class InvoiceBuilderService
                     }
                 }
 
+                // The caller priced the rent itself (/m2 prices any period by the days).
+                if (isset($data['rent_amount'])) {
+                    $rentBaseAmount = round((float) $data['rent_amount'], Money::decimals($rentCurrency));
+                }
+
                 $rentOverride = $data['rent_override'] ?? [];
                 $rentState = $rentOverride['state'] ?? 'normal';
                 $rentReason = $rentOverride['reason'] ?? null;
@@ -222,7 +226,7 @@ class InvoiceBuilderService
                 $rentStateLabel = null;
 
                 if ($rentState === 'not_applicable' || $rentState === 'skipped_this_cycle') {
-                    \App\Models\BillingRunChargeDecision::create([
+                    BillingRunChargeDecision::create([
                         'billing_run_id' => $data['billing_run_id'] ?? null,
                         'rental_id' => $rental->id,
                         'unit_id' => $rental->unit_id,
@@ -236,12 +240,12 @@ class InvoiceBuilderService
                     if ($rentState === 'free') {
                         $rentAmount = 0.0;
                         $rentStateLabel = 'Free';
-                        $rentDescription .= ' (' . __('Free') . ')';
+                        $rentDescription .= ' ('.__('Free').')';
                     } elseif ($rentState === 'waived') {
                         $rentAmount = 0.0;
                         $rentIsWaived = true;
-                        $rentStateLabel = 'Waived' . ($rentReason ? ': ' . $rentReason : '');
-                        $rentDescription .= ' (' . __('Waived') . ($rentReason ? ': ' . $rentReason : '') . ')';
+                        $rentStateLabel = 'Waived'.($rentReason ? ': '.$rentReason : '');
+                        $rentDescription .= ' ('.__('Waived').($rentReason ? ': '.$rentReason : '').')';
                     } elseif ($rentState === 'custom') {
                         if (isset($rentOverride['amount'])) {
                             $rentAmount = (float) $rentOverride['amount'];
@@ -252,22 +256,22 @@ class InvoiceBuilderService
                         $rentUnitPrice = $rentAmount;
                     }
 
-                    $rentUsd = \App\Support\Money::convert($rentAmount, $rentCurrency, 'USD', $lineRate);
-                    $rentKhr = \App\Support\Money::convert($rentAmount, $rentCurrency, 'KHR', $lineRate);
-                    $rentUnitPriceUsd = \App\Support\Money::convert($rentUnitPrice, $rentCurrency, 'USD', $lineRate, 4);
-                    $rentUnitPriceKhr = \App\Support\Money::convert($rentUnitPrice, $rentCurrency, 'KHR', $lineRate, 4);
+                    $rentUsd = Money::convert($rentAmount, $rentCurrency, 'USD', $lineRate);
+                    $rentKhr = Money::convert($rentAmount, $rentCurrency, 'KHR', $lineRate);
+                    $rentUnitPriceUsd = Money::convert($rentUnitPrice, $rentCurrency, 'USD', $lineRate, 4);
+                    $rentUnitPriceKhr = Money::convert($rentUnitPrice, $rentCurrency, 'KHR', $lineRate, 4);
 
                     $invoice->lines()->create([
-                        'line_type'   => InvoiceLineType::Rent,
+                        'line_type' => InvoiceLineType::Rent,
                         'description' => $rentDescription,
-                        'quantity'    => 1,
-                        'unit_price'  => $rentUnitPrice,
-                        'amount'      => $rentAmount,
-                        'is_waived'   => $rentIsWaived,
-                        'currency'    => $rentCurrency,
+                        'quantity' => 1,
+                        'unit_price' => $rentUnitPrice,
+                        'amount' => $rentAmount,
+                        'is_waived' => $rentIsWaived,
+                        'currency' => $rentCurrency,
                         'unit_price_currency' => $rentCurrency,
-                        'amount_usd'  => $rentUsd,
-                        'amount_khr'  => $rentKhr,
+                        'amount_usd' => $rentUsd,
+                        'amount_khr' => $rentKhr,
                         'unit_price_usd' => $rentUnitPriceUsd,
                         'unit_price_khr' => $rentUnitPriceKhr,
                         'exchange_rate' => $rate,
@@ -307,14 +311,14 @@ class InvoiceBuilderService
                 }
 
                 $charge = UtilityBillingService::resolveCharge($usage, $manualParams);
-                $utilityCurrency = \App\Support\Money::normalize($charge['currency'] ?? 'USD');
-                
+                $utilityCurrency = Money::normalize($charge['currency'] ?? 'USD');
+
                 $chargeAmount = (float) $charge['amount'];
                 $chargeRate = (float) $charge['rate'];
 
-                if (isset($charge['should_create_line']) && !$charge['should_create_line']) {
+                if (isset($charge['should_create_line']) && ! $charge['should_create_line']) {
                     // Record billing run charge decision for audit
-                    \App\Models\BillingRunChargeDecision::create([
+                    BillingRunChargeDecision::create([
                         'billing_run_id' => $data['billing_run_id'] ?? null,
                         'rental_id' => $rental->id,
                         'unit_id' => $rental->unit_id,
@@ -327,17 +331,18 @@ class InvoiceBuilderService
                         'amount' => $chargeRate * $charge['quantity'],
                         'currency' => $utilityCurrency,
                     ]);
+
                     continue;
                 }
 
-                $chargeUsd = \App\Support\Money::convert($chargeAmount, $utilityCurrency, 'USD', $lineRate);
-                $chargeKhr = \App\Support\Money::convert($chargeAmount, $utilityCurrency, 'KHR', $lineRate);
-                $chargeUnitPriceUsd = \App\Support\Money::convert($chargeRate, $utilityCurrency, 'USD', $lineRate, 4);
-                $chargeUnitPriceKhr = \App\Support\Money::convert($chargeRate, $utilityCurrency, 'KHR', $lineRate, 4);
+                $chargeUsd = Money::convert($chargeAmount, $utilityCurrency, 'USD', $lineRate);
+                $chargeKhr = Money::convert($chargeAmount, $utilityCurrency, 'KHR', $lineRate);
+                $chargeUnitPriceUsd = Money::convert($chargeRate, $utilityCurrency, 'USD', $lineRate, 4);
+                $chargeUnitPriceKhr = Money::convert($chargeRate, $utilityCurrency, 'KHR', $lineRate, 4);
 
                 $description = trim(($usage->propertyUtility?->name ?? 'Utility').' usage');
-                if (!empty($charge['tenant_facing_label'])) {
-                    $description .= ' (' . $charge['tenant_facing_label'] . ')';
+                if (! empty($charge['tenant_facing_label'])) {
+                    $description .= ' ('.$charge['tenant_facing_label'].')';
                 }
 
                 $invoice->lines()->create([
@@ -350,12 +355,12 @@ class InvoiceBuilderService
                     'is_waived' => $charge['is_waived'],
                     'currency' => $utilityCurrency,
                     'unit_price_currency' => $utilityCurrency,
-                    'amount_usd'  => $chargeUsd,
-                    'amount_khr'  => $chargeKhr,
+                    'amount_usd' => $chargeUsd,
+                    'amount_khr' => $chargeKhr,
                     'unit_price_usd' => $chargeUnitPriceUsd,
                     'unit_price_khr' => $chargeUnitPriceKhr,
                     'exchange_rate' => $rate,
-                    
+
                     // snapshot fields
                     'charge_state' => $charge['effective_state'] ?? 'normal',
                     'charge_state_label' => $charge['tenant_facing_label'] ?? null,
@@ -363,7 +368,7 @@ class InvoiceBuilderService
                     'charge_definition_id' => $usage->propertyUtility?->charge_definition_id,
                     'charge_rule_id' => $charge['charge_rule_id'] ?? null,
                 ]);
-                
+
                 $totalUsd += $chargeUsd;
                 $totalKhr += $chargeKhr;
                 if ($utilityCurrency === 'USD') {
@@ -376,12 +381,12 @@ class InvoiceBuilderService
             // Ad-hoc lines
             foreach ($data['adhoc'] ?? [] as $line) {
                 $amount = (float) $line['amount'];
-                $adhocCurrency = \App\Support\Money::normalize($line['currency'] ?? ($propertySetting?->currency ?? 'USD'));
+                $adhocCurrency = Money::normalize($line['currency'] ?? ($propertySetting?->currency ?? 'USD'));
 
-                $adhocUsd = \App\Support\Money::convert($amount, $adhocCurrency, 'USD', $lineRate);
-                $adhocKhr = \App\Support\Money::convert($amount, $adhocCurrency, 'KHR', $lineRate);
-                $adhocUnitPriceUsd = \App\Support\Money::convert($amount, $adhocCurrency, 'USD', $lineRate, 4);
-                $adhocUnitPriceKhr = \App\Support\Money::convert($amount, $adhocCurrency, 'KHR', $lineRate, 4);
+                $adhocUsd = Money::convert($amount, $adhocCurrency, 'USD', $lineRate);
+                $adhocKhr = Money::convert($amount, $adhocCurrency, 'KHR', $lineRate);
+                $adhocUnitPriceUsd = Money::convert($amount, $adhocCurrency, 'USD', $lineRate, 4);
+                $adhocUnitPriceKhr = Money::convert($amount, $adhocCurrency, 'KHR', $lineRate, 4);
 
                 $invoice->lines()->create([
                     'line_type' => InvoiceLineType::AdHoc,
@@ -389,14 +394,14 @@ class InvoiceBuilderService
                     'amount' => $amount,
                     'currency' => $adhocCurrency,
                     'unit_price_currency' => $adhocCurrency,
-                    'amount_usd'  => $adhocUsd,
-                    'amount_khr'  => $adhocKhr,
+                    'amount_usd' => $adhocUsd,
+                    'amount_khr' => $adhocKhr,
                     'unit_price_usd' => $adhocUnitPriceUsd,
                     'unit_price_khr' => $adhocUnitPriceKhr,
                     'exchange_rate' => $rate,
                     'billing_classification' => $line['billing_classification'] ?? 'fee',
                 ]);
-                
+
                 $totalUsd += $adhocUsd;
                 $totalKhr += $adhocKhr;
                 if ($adhocCurrency === 'USD') {
@@ -411,7 +416,7 @@ class InvoiceBuilderService
             $invoice->native_usd_total = $nativeUsd;
             $invoice->native_khr_total = $nativeKhr;
 
-            $reportingCurrency = \App\Support\Money::normalize($propertySetting?->currency ?? 'USD');
+            $reportingCurrency = Money::normalize($propertySetting?->currency ?? 'USD');
             if ($reportingCurrency === 'KHR') {
                 $invoice->amount_due = $totalKhr;
             } else {
@@ -420,6 +425,11 @@ class InvoiceBuilderService
 
             $invoice->payment_status = $invoice->resolvePaymentStatus();
             $invoice->save();
+
+            // Booking money paid before move-in is already paid on the first invoice.
+            if ($data['is_first_invoice'] ?? false) {
+                app(BookingService::class)->applyToFirstInvoice($rental, $invoice);
+            }
 
             return $invoice->refresh();
         });

@@ -158,7 +158,6 @@
             .defs td { padding: 3px 0; font-size: 11px; vertical-align: top; }
             .defs td.dk { color: #64748b; padding-right: 14px; white-space: nowrap; }
             .defs td.dv { text-align: right; font-weight: bold; color: #0f172a; }
-            .defs td.dv.due { color: #059669; }
 
             .items-tbl { margin-top: 24px; }
             .items-tbl thead th {
@@ -385,6 +384,17 @@
             </table>
         @endif
 
+        @if ($invoice->booking)
+            <div class="rule"></div>
+            <div class="bold" style="font-size: 9px;">{{ __('Holding deposit') }} · {{ $invoice->booking->paid_at->format('d-m-Y') }}</div>
+            <table class="pay">
+                <tr><td>{{ __('Paid early') }}</td><td class="amt">{{ $formatPdfMoney($invoice->booking->amount, $invoice->booking->currency) }}</td></tr>
+                @foreach ($invoice->booking->deductions as $deduction)
+                    <tr><td>{{ __('Kept') }}: {{ $deduction->reason }}</td><td class="amt">-{{ $formatPdfMoney($deduction->amount, $invoice->booking->currency) }}</td></tr>
+                @endforeach
+            </table>
+        @endif
+
         @if ($invoice->notes)
             <div class="rule"></div>
             <div class="notes">{{ $invoice->notes }}</div>
@@ -454,10 +464,6 @@
                         <tr>
                             <td class="dk">{{ __('Issued Date') }}</td>
                             <td class="dv">{{ $date($invoice->issue_date) }}</td>
-                        </tr>
-                        <tr>
-                            <td class="dk">{{ __('Due Date') }}</td>
-                            <td class="dv due">{{ $date($invoice->due_date) }}</td>
                         </tr>
                     </table>
                 </td>
@@ -630,6 +636,8 @@
                 </tbody>
             </table>
         @endif
+
+        @include('invoices.partials.booking-box')
 
         {{-- Notes --}}
         @if ($invoice->notes)

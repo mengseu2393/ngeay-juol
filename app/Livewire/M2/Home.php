@@ -95,6 +95,7 @@ class Home extends Component
         $rooms = collect();
         $due = collect();
         $propertyNames = collect();
+        $unbilled = collect();
 
         if ($this->view === 'rooms') {
             $due = $scoped ? RoomDueService::forProperty($propertyId) : RoomDueService::forAll();
@@ -110,15 +111,17 @@ class Home extends Component
                     ?: strnatcasecmp((string) $a->room_number, (string) $b->room_number))
                 ->values();
 
+            // Rooms with a tenant and no invoice yet this month: the "make this month's invoice" reminder.
+            $unbilled = RoomDueService::unbilledThisMonth($scoped ? $propertyId : null);
+
             $propertyNames = Property::query()->whereIn('id', $rooms->pluck('property_id')->unique()->all())->pluck('name', 'id');
         }
 
-        // Total owed (USD) and a late / due / paid-up count.
+        // Total owed (USD) and an owing / paid-up count.
         $summary = [
             // One figure, always US dollars, whatever currency each property bills in.
             'total' => round((float) $rooms->sum(fn (Unit $r) => $due[$r->id]['balanceUsd'] ?? 0), 2),
-            'late' => $rooms->filter(fn (Unit $r) => ($due[$r->id]['daysLate'] ?? 0) > 0)->count(),
-            'soon' => $rooms->filter(fn (Unit $r) => $due->has($r->id) && $due[$r->id]['daysLate'] === 0)->count(),
+            'owing' => $rooms->filter(fn (Unit $r) => $due->has($r->id))->count(),
             'paid' => $rooms->filter(fn (Unit $r) => ! $due->has($r->id) && $r->activeRental?->bills_count)->count(),
         ];
 
@@ -130,6 +133,7 @@ class Home extends Component
             'properties' => $properties,
             'rooms' => $rooms,
             'due' => $due,
+            'unbilled' => $unbilled,
             'propertyNames' => $propertyNames,
             'showPropertyName' => $propertyNames->count() > 1,
             'canAddRoom' => (bool) auth()->user()?->can('create', Unit::class) && Property::query()->exists(),

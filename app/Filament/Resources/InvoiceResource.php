@@ -77,7 +77,7 @@ class InvoiceResource extends Resource
                         ->required()
                         ->disabledOn('edit'),
                     Forms\Components\Select::make('payment_status')
-                        ->options(InvoiceStatus::class)
+                        ->options(InvoiceStatus::options())
                         ->default(InvoiceStatus::Pending)
                         ->required(),
                     Forms\Components\Hidden::make('period_start')
@@ -85,8 +85,6 @@ class InvoiceResource extends Resource
                     Forms\Components\Hidden::make('period_end')
                         ->default(fn () => now()->endOfMonth()),
                     Forms\Components\DatePicker::make('issue_date')->default(now())->required(),
-                    Forms\Components\Hidden::make('due_date')
-                        ->default(fn () => now()->endOfMonth()->addDays(7)),
                     Forms\Components\TextInput::make('amount_due')
                         ->numeric()->prefix(fn () => Money::activeSymbol())
                         ->helperText(__('Computed from line items.'))
@@ -163,12 +161,6 @@ class InvoiceResource extends Resource
                             ->tooltip(fn (Invoice $record) => $record->balance > 0
                                 ? __('Click to record a payment')
                                 : __('Click to view / edit payments')),
-                        Tables\Columns\TextColumn::make('due_date')
-                            ->prefix(fn () => __('Due').' ')
-                            ->date()
-                            ->size(TextColumnSize::Small)
-                            ->color('gray')
-                            ->sortable(),
                     ])->space(1)->alignment(Alignment::End),
                 ])->from('md'),
 
@@ -180,7 +172,8 @@ class InvoiceResource extends Resource
                 ])->collapsible(),
             ])
             ->filters([
-                Tables\Filters\Filter::make('due_date')
+                Tables\Filters\Filter::make('issue_date')
+                    ->label(__('Issue date'))
                     ->form([
                         Forms\Components\Select::make('period')
                             ->label(__('Period'))
@@ -212,8 +205,8 @@ class InvoiceResource extends Resource
 
                         if ($period === 'custom') {
                             return $query
-                                ->when($data['from'] ?? null, fn ($q, $d) => $q->whereDate('due_date', '>=', $d))
-                                ->when($data['until'] ?? null, fn ($q, $d) => $q->whereDate('due_date', '<=', $d));
+                                ->when($data['from'] ?? null, fn ($q, $d) => $q->whereDate('issue_date', '>=', $d))
+                                ->when($data['until'] ?? null, fn ($q, $d) => $q->whereDate('issue_date', '<=', $d));
                         }
 
                         $now = now();
@@ -228,8 +221,8 @@ class InvoiceResource extends Resource
                         };
 
                         return $query
-                            ->when($from, fn ($q, $d) => $q->whereDate('due_date', '>=', $d))
-                            ->when($until, fn ($q, $d) => $q->whereDate('due_date', '<=', $d));
+                            ->when($from, fn ($q, $d) => $q->whereDate('issue_date', '>=', $d))
+                            ->when($until, fn ($q, $d) => $q->whereDate('issue_date', '<=', $d));
                     })
                     ->indicateUsing(function (array $data): array {
                         $period = $data['period'] ?? null;
@@ -253,7 +246,7 @@ class InvoiceResource extends Resource
 
                         return $label ? [Tables\Filters\Indicator::make($label)->removeField('period')] : [];
                     }),
-                Tables\Filters\SelectFilter::make('payment_status')->options(InvoiceStatus::class),
+                Tables\Filters\SelectFilter::make('payment_status')->options(InvoiceStatus::options()),
                 Tables\Filters\TrashedFilter::make(),
             ])
             // "Print all": one PDF containing every invoice matching the CURRENT

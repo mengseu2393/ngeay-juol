@@ -96,7 +96,6 @@ class CreateInvoice extends CreateRecord
             'period_start' => $data['period_start'],
             'period_end' => $data['period_end'],
             'issue_date' => $data['issue_date'],
-            'due_date' => $data['due_date'],
             'include_rent' => (bool) ($data['include_rent'] ?? true),
             'status' => $data['payment_status'] ?? InvoiceStatus::Pending,
             'usages' => $usages,

@@ -40,6 +40,18 @@ enum PropertyType: int implements HasLabel
         return [self::RoomRental, self::House];
     }
 
+    /**
+     * The two kinds for filters and lists: Whole house and Room rental, nothing
+     * else. Properties saved earlier as Condo, Villa, … keep their stored type and
+     * label but are no longer a choice.
+     *
+     * @return array<int, string>
+     */
+    public static function offeredOptions(): array
+    {
+        return self::pickerOptions();
+    }
+
     /** What a new property starts as. */
     public static function default(): self
     {
