@@ -3,6 +3,7 @@
 namespace App\Livewire\M2;
 
 use App\Enums\BillingType;
+use App\Enums\RentalStatus;
 use App\Enums\UnitStatus;
 use App\Models\Invoice;
 use App\Models\PropertyUtility;
@@ -12,6 +13,7 @@ use App\Models\UtilityUsage;
 use App\Services\BookingService;
 use App\Support\ActiveProperty;
 use App\Support\Money;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -51,6 +53,25 @@ class Room extends Component
         $this->dispatch('rw-m-toast', message: __('Room is available for a new tenant.'));
     }
 
+    /** "Waive" on the Holding deposit row: this tenant stays without one (once per tenant). */
+    public function waiveBooking(): void
+    {
+        abort_unless(auth()->user()?->can('update', $this->unit), 403);
+
+        $rental = Rental::query()->where('unit_id', $this->unit->id)->where('status', RentalStatus::Active->value)->latest('id')->first();
+        abort_unless($rental, 404);
+
+        try {
+            app(BookingService::class)->waive($rental);
+        } catch (ValidationException $e) {
+            $this->dispatch('rw-m-toast', message: collect($e->errors())->flatten()->first());
+
+            return;
+        }
+
+        $this->dispatch('rw-m-toast', message: __('Holding deposit waived'));
+    }
+
     public function render()
     {
         $unit = $this->unit->load('activeRental', 'property');
@@ -78,13 +99,19 @@ class Room extends Component
             ? Invoice::query()->where('rental_id', $rental->id)->orderByDesc('issue_date')->orderByDesc('id')->first()
             : null;
 
-        $booking = app(BookingService::class)->openFor($unit);
-        // The button shows when the feature is on and the room can take (or already has) a booking.
-        $showBooking = $booking || (! $rental && BookingService::enabledFor($unit->property_id));
+        // A tenant's own booking (waived included: once per tenant); an empty room's open one.
+        $booking = $rental
+            ? app(BookingService::class)->forRental($rental)
+            : app(BookingService::class)->openFor($unit);
+        $canWrite = (bool) auth()->user()?->can('update', $unit);
+        // The row shows when the feature is on and there is a tenant (add / waive) or a room to book.
+        $showBooking = $booking || (BookingService::enabledFor($unit->property_id)
+            && ($rental || ($unit->status === UnitStatus::Available && $canWrite)));
 
         return view('livewire.m2.room', [
             'booking' => $booking,
             'showBooking' => $showBooking,
+            'canWaiveBooking' => $rental && ! $booking && $canWrite,
             'unit' => $unit,
             'rental' => $rental,
             'meters' => $meters,
@@ -94,7 +121,7 @@ class Room extends Component
             'canMarkAvailable' => ! $rental && $unit->status !== UnitStatus::Available && (bool) auth()->user()?->can('update', $unit),
             'canAddTenant' => ! $rental && $unit->status === UnitStatus::Available && (bool) auth()->user()?->can('create', Rental::class),
             'canCreateInvoice' => (bool) auth()->user()?->can('create', Invoice::class),
-            'canEditRoom' => (bool) auth()->user()?->can('update', $unit),
+            'canEditRoom' => $canWrite,
             'price' => Money::format($unit->rent_amount, Money::forRecord($unit)),
         ])->title(__('Room').' '.$unit->room_number);
     }
