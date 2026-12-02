@@ -5,8 +5,10 @@ namespace App\Livewire\M2;
 use App\Models\Property;
 use App\Models\PropertyUtility;
 use App\Models\Unit;
+use App\Services\DeleteInvoiceService;
 use App\Services\M2DashboardService;
 use App\Support\Money;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -14,6 +16,7 @@ use Livewire\Component;
  * /m2/dashboard/rooms/{unit} — one room's meter readings and bills, grouped by month,
  * newest first. A pill picks "all", one meter, or only the bills; "Show earlier months"
  * reaches six months further back. The {unit} binding rides the landlord scope.
+ * Each bill has a delete button (DeleteInvoiceService: only while no money is on it).
  */
 #[Layout('m2.layout')]
 class DashboardRoom extends Component
@@ -30,6 +33,24 @@ class DashboardRoom extends Component
     public function showEarlier(): void
     {
         $this->months = min($this->months + M2DashboardService::MONTHS, 60);
+    }
+
+    public function deleteInvoice(int $invoiceId): void
+    {
+        // Only this room's bills: the id comes from the browser.
+        $invoice = $this->unit->invoices()->whereKey($invoiceId)->first();
+        abort_unless($invoice, 404);
+        abort_unless(auth()->user()?->can('delete', $invoice), 403);
+
+        try {
+            app(DeleteInvoiceService::class)->delete($invoice);
+        } catch (ValidationException $e) {
+            $this->dispatch('rw-m-toast', message: collect($e->errors())->flatten()->first());
+
+            return;
+        }
+
+        $this->dispatch('rw-m-toast', message: __('Invoice deleted'));
     }
 
     public function render()
