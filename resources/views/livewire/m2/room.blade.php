@@ -16,9 +16,6 @@
         {{-- The two things you do from a room: look at its bill, make a new one. --}}
         <div class="m2a-bar">
             <a href="{{ route('m2.bill', $unit) }}" wire:navigate id="m2-room-open-bill"><svg class="m2a-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.25v-2.6a3.4 3.4 0 0 0-3.4-3.4h-1.5A1.1 1.1 0 0 1 13.5 7.1v-1.5a3.4 3.4 0 0 0-3.4-3.4H8.25m0 12.8h7.5M8.25 18H12M10.5 2.25H5.6c-.6 0-1.1.5-1.1 1.1v17.3c0 .6.5 1.1 1.1 1.1h12.8c.6 0 1.1-.5 1.1-1.1V11.25a9 9 0 0 0-9-9Z"/></svg>{{ __('Bill') }}</a>
-            @if ($showBooking)
-                <a href="{{ route('m2.booking', $unit) }}" wire:navigate id="m2-room-open-booking"><svg class="m2a-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z"/></svg>{{ __('Holding deposit') }}</a>
-            @endif
             @if ($rental && $canCreateInvoice)
                 <a href="{{ route('m2.invoice.create', $unit) }}" wire:navigate id="m2-room-create-invoice"><svg class="m2a-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>{{ __('Create invoice') }}</a>
             @endif
@@ -97,6 +94,39 @@
                         {!! $chev !!}
                     </a>
                 @endforeach
+            </div>
+        @endif
+
+        {{-- ── Holding deposit: next to the services; add it or waive it, once per tenant ── --}}
+        @if ($showBooking)
+            <h2 class="m2a-h">{{ __('Holding deposit') }}</h2>
+            <div class="m2a-list" id="m2-room-booking">
+                @if ($booking)
+                    <a href="{{ route('m2.booking', $unit) }}" wire:navigate class="m2a-row" id="m2-room-open-booking">
+                        <span class="m2a-t">
+                            <b class="m2-trunc" style="display:block">{{ $booking->guest_name }}</b>
+                            <span>{{ $booking->isExpired() ? __('Expired') : $booking->status->getLabel() }}</span>
+                        </span>
+                        @if ($booking->status !== \App\Enums\BookingStatus::Waived)<b class="m2-num">{{ $booking->format($booking->amount) }}</b>@endif
+                        {!! $chev !!}
+                    </a>
+                @elseif ($rental)
+                    <div class="m2a-row is-static" id="m2-room-booking-missing">
+                        <span class="m2a-t"><b>{{ __('Not added yet') }}</b></span>
+                        @if ($canWaiveBooking)
+                            <button type="button" wire:click="waiveBooking" wire:confirm="{{ __('Let this tenant stay without a holding deposit? You cannot add one later.') }}" class="m2-btn is-ghost" style="width:auto;min-height:40px;padding:0 14px" wire:loading.attr="disabled" wire:target="waiveBooking" id="m2-room-waive-booking">{{ __('Waive') }}</button>
+                            <a href="{{ route('m2.booking', $unit) }}" wire:navigate class="m2-btn" style="width:auto;min-height:40px;padding:0 14px;box-shadow:none" id="m2-room-open-booking">{{ __('Add') }}</a>
+                        @endif
+                    </div>
+                @else
+                    <a href="{{ route('m2.booking', $unit) }}" wire:navigate class="m2a-row" id="m2-room-open-booking">
+                        <span class="m2a-t">
+                            <b>{{ __('Book this room') }}</b>
+                            <span>{{ __('Takes the money and moves the tenant in') }}</span>
+                        </span>
+                        {!! $chev !!}
+                    </a>
+                @endif
             </div>
         @endif
 

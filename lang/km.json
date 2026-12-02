@@ -1983,5 +1983,21 @@
     "Reserved by :name — :amount": "កក់ដោយ :name — :amount",
     "Reserved": "បានកក់",
     "Holding deposit turned on": "បានបើកការកក់",
-    "Holding deposit turned off": "បានបិទការកក់"
+    "Holding deposit turned off": "បានបិទការកក់",
+    "Money the tenant pays to keep this room. It is given back when they move out if nothing is wrong.": "ប្រាក់ដែលអ្នកជួលបង់ដើម្បីរក្សាបន្ទប់នេះ។ នឹងប្រគល់ជូនវិញពេលចេញ ប្រសិនបើគ្មានអ្វីខូចខាត។",
+    "Money the tenant pays to keep this room. Saving it also moves the tenant in.": "ប្រាក់ដែលអ្នកជួលបង់ដើម្បីរក្សាបន្ទប់នេះ។ ពេលរក្សាទុក អ្នកជួលនឹងចូលរស់នៅភ្លាម។",
+    "Save & move tenant in": "រក្សាទុក និងបញ្ចូលអ្នកជួល",
+    "Let this tenant stay without a holding deposit? You cannot add one later.": "អនុញ្ញាតឱ្យអ្នកជួលនេះស្នាក់នៅដោយគ្មានប្រាក់កក់? អ្នកមិនអាចបន្ថែមវាពេលក្រោយបានទេ។",
+    "Waive": "លើកលែង",
+    "No holding deposit": "គ្មានប្រាក់កក់",
+    "Holding deposit waived": "បានលើកលែងប្រាក់កក់",
+    "Not added yet": "មិនទាន់បន្ថែម",
+    "Book this room": "កក់បន្ទប់នេះ",
+    "Takes the money and moves the tenant in": "ទទួលប្រាក់ ហើយបញ្ចូលអ្នកជួល",
+    "This tenant has moved out.": "អ្នកជួលនេះបានចេញហើយ។",
+    "This tenant already has a holding deposit.": "អ្នកជួលនេះមានប្រាក់កក់រួចហើយ។",
+    "Delete invoice": "លុបវិក្កយបត្រ",
+    "Invoice deleted": "បានលុបវិក្កយបត្រ",
+    "Delete invoice :number? Its meter readings can be billed again.": "លុបវិក្កយបត្រ :number? អំណាននាឡិកាស្ទង់របស់វាអាចចេញវិក្កយបត្រម្ដងទៀតបាន។",
+    "This invoice has payments, so it cannot be deleted.": "វិក្កយបត្រនេះមានការបង់ប្រាក់ ដូច្នេះមិនអាចលុបបានទេ។"
 }

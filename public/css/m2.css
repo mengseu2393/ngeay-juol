@@ -981,3 +981,13 @@ html.dark .m2-setup-steps li.is-current { color: #0d4a35; }
 .m2a-alert > summary .m2a-chev { transition: transform .15s; }
 .m2a-alert[open] > summary .m2a-chev { transform: rotate(90deg); }
 .m2a-alert > .m2a-list { margin: 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--m2-warn) 25%, transparent); border-radius: 0; }
+
+/* Room history: a bill row with its delete button beside the link (a button can't sit inside the <a>). */
+.m2a-billrow { display: flex; align-items: center; border-top: 1px solid var(--m2-line); }
+.m2a-billrow:first-child { border-top: 0; }
+.m2a-billrow > .m2a-row { flex: 1; min-width: 0; border-top: 0; }
+html:not(.dark) .m2a .m2a-billrow { border-top-color: #dcefe4; }
+.m2a-del { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: 6px; border: 0; border-radius: 12px; background: transparent; color: var(--m2-bad); cursor: pointer; }
+.m2a-del:active { background: var(--m2-bad-soft); }
+.m2a-del[disabled] { opacity: .5; }
+.m2a-del svg { width: 20px; height: 20px; }

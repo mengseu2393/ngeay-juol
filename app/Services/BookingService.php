@@ -39,16 +39,25 @@ class BookingService
             ->first();
     }
 
+    /** The tenancy's own booking, whatever its state (a waived one too): a tenant gets one. */
+    public function forRental(Rental|int $rental): ?Booking
+    {
+        return Booking::query()
+            ->where('rental_id', $rental instanceof Rental ? $rental->getKey() : $rental)
+            ->latest('id')
+            ->first();
+    }
+
     /**
+     * Hold an empty room for someone who has not moved in yet.
+     *
      * @param  array{guest_name: string, guest_phone?: ?string, amount: float|string, paid_at?: ?string, expires_at?: ?string, note?: ?string}  $data
      *
      * @throws ValidationException
      */
     public function create(Unit $unit, array $data): Booking
     {
-        if (! static::enabledFor($unit->property_id)) {
-            throw ValidationException::withMessages(['amount' => __('Holding deposit is turned off for this property.')]);
-        }
+        $this->assertEnabled($unit);
         if ($unit->activeRental()->exists()) {
             throw ValidationException::withMessages(['amount' => __('This room already has a tenant.')]);
         }
@@ -56,8 +65,120 @@ class BookingService
             throw ValidationException::withMessages(['amount' => __('This room already has a holding deposit.')]);
         }
 
-        $amount = (float) $data['amount'];
-        if ($amount <= 0) {
+        return Booking::create($this->row($unit, $data['amount'], [
+            'guest_name' => trim($data['guest_name']),
+            'guest_phone' => trim((string) ($data['guest_phone'] ?? '')) ?: null,
+            'note' => trim((string) ($data['note'] ?? '')) ?: null,
+            'paid_at' => ($data['paid_at'] ?? null) ?: now()->toDateString(),
+            'expires_at' => ($data['expires_at'] ?? null) ?: null,
+            'status' => BookingStatus::Held,
+        ]));
+    }
+
+    /**
+     * Empty room: take the holding deposit and move the person in now, as one step. The
+     * tenancy is the same as "Add tenant" makes (login account, move-in invoice); the rent
+     * is the room's price and the booking money is the tenant's deposit, already paid on
+     * the first invoice.
+     *
+     * @param  array{guest_name: string, guest_phone?: ?string, amount: float|string, paid_at?: ?string, note?: ?string}  $data
+     * @return array{booking: Booking, rental: Rental, account: array}
+     *
+     * @throws ValidationException
+     */
+    public function createAndMoveIn(Unit $unit, array $data, string $startDate): array
+    {
+        return DB::transaction(function () use ($unit, $data, $startDate): array {
+            $booking = $this->create($unit, $data);
+
+            $started = app(StartTenancyService::class)->start(
+                $unit,
+                ['occupant_name' => $booking->guest_name, 'occupant_phone' => $booking->guest_phone],
+                $startDate,
+                (float) $unit->rent_amount,
+                (float) $booking->amount,
+            );
+
+            return ['booking' => $booking->refresh()] + $started;
+        });
+    }
+
+    /**
+     * A tenant who is already in pays the holding deposit later. Their name comes from the
+     * tenancy; the money is kept as their deposit (given back at move-out). Invoices are not changed.
+     *
+     * @param  array{amount: float|string, paid_at?: ?string, note?: ?string}  $data
+     *
+     * @throws ValidationException
+     */
+    public function createForTenant(Rental $rental, array $data): Booking
+    {
+        $unit = $this->assertTenantCanBook($rental);
+
+        return Booking::create($this->row($unit, $data['amount'], [
+            'rental_id' => $rental->getKey(),
+            'guest_name' => $rental->occupant_name,
+            'guest_phone' => $rental->occupant_phone,
+            'note' => trim((string) ($data['note'] ?? '')) ?: null,
+            'paid_at' => ($data['paid_at'] ?? null) ?: now()->toDateString(),
+            'status' => BookingStatus::MovedIn,
+        ]));
+    }
+
+    /**
+     * The landlord lets this tenant in without a holding deposit. Saved as the tenant's one
+     * booking (amount 0, already closed), so it can't be asked for again.
+     *
+     * @throws ValidationException
+     */
+    public function waive(Rental $rental): Booking
+    {
+        $unit = $this->assertTenantCanBook($rental);
+
+        return Booking::create($this->row($unit, 0, [
+            'rental_id' => $rental->getKey(),
+            'guest_name' => $rental->occupant_name,
+            'guest_phone' => $rental->occupant_phone,
+            'paid_at' => now()->toDateString(),
+            'status' => BookingStatus::Waived,
+            'refund_amount' => 0,
+            'closed_at' => now()->toDateString(),
+        ], allowZero: true));
+    }
+
+    /** @throws ValidationException */
+    private function assertEnabled(Unit $unit): void
+    {
+        if (! static::enabledFor($unit->property_id)) {
+            throw ValidationException::withMessages(['amount' => __('Holding deposit is turned off for this property.')]);
+        }
+    }
+
+    /** @throws ValidationException */
+    private function assertTenantCanBook(Rental $rental): Unit
+    {
+        $unit = Unit::query()->findOrFail($rental->unit_id);
+        $this->assertEnabled($unit);
+
+        if ($rental->status !== RentalStatus::Active) {
+            throw ValidationException::withMessages(['amount' => __('This tenant has moved out.')]);
+        }
+        if ($this->forRental($rental)) {
+            throw ValidationException::withMessages(['amount' => __('This tenant already has a holding deposit.')]);
+        }
+
+        return $unit;
+    }
+
+    /**
+     * The money columns of a new booking, in the room's currency at the property's saved rate.
+     *
+     * @throws ValidationException
+     */
+    private function row(Unit $unit, float|int|string $amount, array $attributes, bool $allowZero = false): array
+    {
+        $amount = (float) $amount;
+        if (! $allowZero && $amount <= 0) {
             throw ValidationException::withMessages(['amount' => __('Enter an amount above zero.')]);
         }
 
@@ -65,22 +186,16 @@ class BookingService
         $rate = (float) (PropertySetting::where('property_id', $unit->property_id)->value('usd_khr_exchange_rate') ?: 4000);
         $amount = round($amount, Money::decimals($currency));
 
-        return Booking::create([
+        return $attributes + [
             'landlord_id' => $unit->landlord_id,
             'unit_id' => $unit->getKey(),
-            'guest_name' => trim($data['guest_name']),
-            'guest_phone' => trim((string) ($data['guest_phone'] ?? '')) ?: null,
-            'note' => trim((string) ($data['note'] ?? '')) ?: null,
             'amount' => $amount,
             'currency' => $currency,
             'amount_usd' => Money::convert($amount, $currency, 'USD', $rate),
             'amount_khr' => Money::convert($amount, $currency, 'KHR', $rate),
             'exchange_rate' => $rate,
-            'paid_at' => ($data['paid_at'] ?? null) ?: now()->toDateString(),
-            'expires_at' => ($data['expires_at'] ?? null) ?: null,
-            'status' => BookingStatus::Held,
             'created_by_id' => auth()->id(),
-        ]);
+        ];
     }
 
     /** @throws ValidationException */

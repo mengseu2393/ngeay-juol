@@ -2,21 +2,44 @@
     <x-m2.header :title="__('Holding deposit')" :subtitle="__('Room').' '.$unit->room_number" :back="route('m2.room', $unit)" />
 
     <main class="m2-wrap m2a-main m2a-stack">
+        @if ($result)
+            {{-- ── Empty room booked: the tenant is in ── --}}
+            <div class="m2a-card" id="m2-booking-done" style="text-align:center" data-m2-feedback="big" data-m2-feedback-message="{{ __('Tenancy created') }}">
+                <x-m2.icon name="check" style="margin:0 auto;width:48px;height:48px" />
+                <b>{{ __('Tenancy created') }}</b>
+                <p class="m2-muted" style="margin:0">{{ $result['occupant_name'] }}</p>
+                @if ($result['username'])<p style="margin:0">{{ __('Login username') }}: <b id="m2-booking-username">{{ $result['username'] }}</b></p>@endif
+                @if ($result['password'])
+                    <p style="margin:0">{{ __('Login password') }}: <b id="m2-booking-password">{{ $result['password'] }}</b></p>
+                    <p class="m2-muted m2-sm" style="margin:0">{{ __('Save this password now — it is shown only once.') }}</p>
+                @endif
+            </div>
+            <a href="{{ route('m2.tenant', $result['rental_id']) }}" wire:navigate class="m2-btn is-ghost" id="m2-booking-view-tenant">{{ __('View tenant') }}</a>
+        @endif
+
         @if (! $booking)
             {{-- ── New booking ── --}}
-            <p class="m2-muted m2-sm" style="margin:0 4px">{{ __('Money the future tenant pays to keep this room. It is given back if nothing is wrong.') }}</p>
+            @if ($rental)
+                <p class="m2-muted m2-sm" style="margin:0 4px">{{ __('Money the tenant pays to keep this room. It is given back when they move out if nothing is wrong.') }}</p>
+            @else
+                <p class="m2-muted m2-sm" style="margin:0 4px">{{ __('Money the tenant pays to keep this room. Saving it also moves the tenant in.') }}</p>
+            @endif
             <form wire:submit="save" class="m2a-stack" novalidate id="m2-booking-form">
                 <div class="m2a-card">
-                    <div>
-                        <label for="m2-booking-name" class="m2-label">{{ __('Tenant name') }}</label>
-                        <input type="text" id="m2-booking-name" wire:model="guestName" class="m2-input" autocomplete="off">
-                        @error('guestName')<p class="m2-err">{{ $message }}</p>@enderror
-                    </div>
-                    <div>
-                        <label for="m2-booking-phone" class="m2-label">{{ __('Phone') }} ({{ __('optional') }})</label>
-                        <input type="tel" id="m2-booking-phone" wire:model="guestPhone" class="m2-input" autocomplete="off">
-                        @error('guestPhone')<p class="m2-err">{{ $message }}</p>@enderror
-                    </div>
+                    @if ($rental)
+                        <div class="m2a-kv" id="m2-booking-tenant"><span>{{ __('Tenant') }}</span><b>{{ $rental->occupant_name }}</b></div>
+                    @else
+                        <div>
+                            <label for="m2-booking-name" class="m2-label">{{ __('Tenant name') }}</label>
+                            <input type="text" id="m2-booking-name" wire:model="guestName" class="m2-input" autocomplete="off">
+                            @error('guestName')<p class="m2-err">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="m2-booking-phone" class="m2-label">{{ __('Phone') }} ({{ __('optional') }})</label>
+                            <input type="tel" id="m2-booking-phone" wire:model="guestPhone" class="m2-input" autocomplete="off">
+                            @error('guestPhone')<p class="m2-err">{{ $message }}</p>@enderror
+                        </div>
+                    @endif
                     <div>
                         <label for="m2-booking-amount" class="m2-label">{{ __('Holding deposit') }} ({{ $currencySymbol }})</label>
                         <input type="number" inputmode="decimal" step="any" min="0" id="m2-booking-amount" wire:model="amount" class="m2-input">
@@ -28,20 +51,41 @@
                             <input type="date" id="m2-booking-paid" wire:model="paidAt" class="m2-input">
                             @error('paidAt')<p class="m2-err">{{ $message }}</p>@enderror
                         </div>
-                        <div>
-                            <label for="m2-booking-expires" class="m2-label">{{ __('Keep room until') }} ({{ __('optional') }})</label>
-                            <input type="date" id="m2-booking-expires" wire:model="expiresAt" class="m2-input">
-                            @error('expiresAt')<p class="m2-err">{{ $message }}</p>@enderror
-                        </div>
+                        @unless ($rental)
+                            <div>
+                                <label for="m2-booking-start" class="m2-label">{{ __('Move-in date') }}</label>
+                                <input type="date" id="m2-booking-start" wire:model="startDate" class="m2-input">
+                                @error('startDate')<p class="m2-err">{{ $message }}</p>@enderror
+                            </div>
+                        @endunless
                     </div>
+                    @unless ($rental)
+                        <div class="m2a-kv" id="m2-booking-rent"><span>{{ __('Monthly rent') }}</span><b class="m2-num">{{ $rent }}</b></div>
+                    @endunless
                     <div>
                         <label for="m2-booking-note" class="m2-label">{{ __('Note') }} ({{ __('optional') }})</label>
                         <textarea id="m2-booking-note" wire:model="note" rows="2" class="m2-input m2a-area" autocomplete="off"></textarea>
                         @error('note')<p class="m2-err">{{ $message }}</p>@enderror
                     </div>
+                    @error('unitId')<p class="m2-err">{{ $message }}</p>@enderror
                 </div>
-                <button type="submit" class="m2-btn" wire:loading.attr="disabled" wire:target="save" id="m2-booking-save">{{ __('Save holding deposit') }}</button>
+                @if ($rental)
+                    <div class="m2-grid2">
+                        <button type="button" wire:click="waive" wire:confirm="{{ __('Let this tenant stay without a holding deposit? You cannot add one later.') }}" class="m2-btn is-ghost" wire:loading.attr="disabled" wire:target="waive" id="m2-booking-waive">{{ __('Waive') }}</button>
+                        <button type="submit" class="m2-btn" wire:loading.attr="disabled" wire:target="save" id="m2-booking-save">{{ __('Save holding deposit') }}</button>
+                    </div>
+                @else
+                    <button type="submit" class="m2-btn" wire:loading.attr="disabled" wire:target="save" id="m2-booking-save">{{ __('Save & move tenant in') }}</button>
+                @endif
             </form>
+        @elseif ($booking->status === \App\Enums\BookingStatus::Waived)
+            <div class="m2a-sum" id="m2-booking-waived">
+                <div>
+                    <small>{{ $booking->guest_name }}</small>
+                    <b>{{ __('No holding deposit') }}</b>
+                </div>
+                <span class="m2a-chip is-idle">{{ __('Waived') }}</span>
+            </div>
         @else
             {{-- ── The booking ── --}}
             <div class="m2a-sum" id="m2-booking-summary">
