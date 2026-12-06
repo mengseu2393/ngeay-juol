@@ -76,8 +76,10 @@ class SimpleProfile extends Component
 
         $this->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:users,email,'.$user->id,
-            'phone_number' => 'nullable|string|max:50',
+            // Sign-up takes a phone number OR an email (RegisterController): a landlord who
+            // signed up with a phone only has no email and must still be able to save.
+            'email' => 'nullable|required_without:phone_number|email|max:255|unique:users,email,'.$user->id,
+            'phone_number' => 'nullable|required_without:email|string|max:50',
             'gender' => 'nullable|in:male,female,other',
             'dob' => 'nullable|date',
             'nationality' => 'nullable|string|max:255',
@@ -85,11 +87,14 @@ class SimpleProfile extends Component
             'district' => 'nullable|string|max:255',
             'commune' => 'nullable|string|max:255',
             'village' => 'nullable|string|max:255',
+        ], [
+            'email.required_without' => __('Enter a phone number or an email.'),
+            'phone_number.required_without' => __('Enter a phone number or an email.'),
         ]);
 
         $user->update([
             'name' => trim($this->name),
-            'email' => trim($this->email),
+            'email' => trim($this->email) ?: null,
             'phone_number' => trim($this->phone_number) ?: null,
             'gender' => $this->gender ?: null,
             'dob' => $this->dob ?: null,

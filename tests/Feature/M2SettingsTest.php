@@ -105,6 +105,34 @@ class M2SettingsTest extends M2TestCase
         $this->assertSame('Mobile Landlord', $other->fresh()->name);
     }
 
+    /**
+     * Bug found 2026-12-06: sign-up takes a phone number OR an email, but the profile
+     * required an email, so a landlord who signed up with a phone only could never save
+     * their profile. One of the two is still required.
+     */
+    public function test_a_phone_only_landlord_can_save_the_profile_but_not_clear_both(): void
+    {
+        $landlord = $this->landlord();
+        $landlord->forceFill(['email' => null, 'phone_number' => '012345678'])->save();
+        $this->signIn($landlord, $this->property($landlord));
+
+        Livewire::test(Profile::class)
+            ->assertSet('email', '')
+            ->set('name', 'Sophea Tao')
+            ->call('saveInfo')
+            ->assertHasNoErrors()
+            ->assertDispatched('rw-m-toast', message: __('Profile updated.'))
+            ->set('phone_number', '')
+            ->call('saveInfo')
+            ->assertHasErrors(['email', 'phone_number'])
+            ->assertSee(__('Enter a phone number or an email.'));
+
+        $fresh = $landlord->fresh();
+        $this->assertSame('Sophea Tao', $fresh->name);
+        $this->assertNull($fresh->email);
+        $this->assertSame('012345678', $fresh->phone_number);
+    }
+
     public function test_profile_refuses_an_email_already_taken_and_a_wrong_current_password(): void
     {
         $landlord = $this->landlord('owner@example.com');
