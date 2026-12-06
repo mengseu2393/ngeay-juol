@@ -15,6 +15,7 @@ use App\Models\Invoice;
 use App\Models\PropertySetting;
 use App\Models\PropertyUtility;
 use App\Models\Rental;
+use App\Models\Scopes\LandlordScope;
 use App\Models\UtilityUsage;
 use App\Support\Money;
 use Carbon\Carbon;
@@ -262,7 +263,7 @@ class MoveOutService
             return null; // nothing left to charge
         }
 
-        $alreadyBilled = Invoice::withoutGlobalScopes()
+        $alreadyBilled = Invoice::withoutGlobalScope(LandlordScope::class)
             ->where('rental_id', $rental->getKey())
             ->whereDate('period_start', $periodStart->toDateString())
             ->whereDate('period_end', $periodEnd->toDateString())

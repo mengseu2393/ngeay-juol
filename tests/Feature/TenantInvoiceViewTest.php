@@ -74,6 +74,39 @@ class TenantInvoiceViewTest extends TestCase
             ->assertStatus(403);
     }
 
+    /**
+     * A landlord can delete a mistaken unpaid invoice (soft delete). The portal read
+     * invoices with withoutGlobalScopes(), which also dropped SoftDeletes' scope, so the
+     * tenant kept seeing the deleted bill (bug found 2026-12-06).
+     */
+    public function test_tenant_does_not_see_a_deleted_invoice(): void
+    {
+        [$tenant, $landlord, $property] = $this->tenantRoom('101', 'main');
+        $rentalId = $tenant->rentalsAsTenant()->first()->id;
+
+        foreach (['INV-KEEP' => '2026-07', 'INV-GONE' => '2026-08'] as $number => $month) {
+            Invoice::create([
+                'rental_id' => $rentalId,
+                'property_id' => $property->id,
+                'landlord_id' => $landlord->id,
+                'tenant_id' => $tenant->id,
+                'invoice_number' => $number,
+                'amount_due' => 500.0,
+                'period_start' => "{$month}-01",
+                'period_end' => "{$month}-28",
+                'issue_date' => "{$month}-01",
+                'payment_status' => InvoiceStatus::Pending,
+            ]);
+        }
+        Invoice::withoutGlobalScopes()->where('invoice_number', 'INV-GONE')->first()->delete();
+
+        $this->actingAs($tenant)
+            ->get(route('portal.dashboard'))
+            ->assertOk()
+            ->assertSee('INV-KEEP')
+            ->assertDontSee('INV-GONE');
+    }
+
     public function test_guest_is_redirected_to_login(): void
     {
         [$tenant, $landlord, $property] = $this->tenantRoom('101', 'main');

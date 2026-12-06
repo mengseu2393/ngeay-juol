@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\RentalStatus;
 use App\Models\Invoice;
 use App\Models\Rental;
+use App\Models\Scopes\LandlordScope;
 use App\Models\UtilityUsage;
 use App\Services\InvoiceBuilderService;
 use Illuminate\Console\Command;
@@ -33,7 +34,7 @@ class GenerateRentInvoices extends Command
             ->chunkById(100, function ($rentals) use (&$created, &$skipped, &$utilityUsagesIncluded, $builder, $periodStart, $periodEnd, $includeUtilities) {
                 foreach ($rentals as $rental) {
                     // Dedup on the billing PERIOD, not created_at (fixes the old stale-date gap).
-                    $exists = Invoice::withoutGlobalScopes()
+                    $exists = Invoice::withoutGlobalScope(LandlordScope::class)
                         ->where('rental_id', $rental->id)
                         ->whereDate('period_start', $periodStart->toDateString())
                         ->exists();

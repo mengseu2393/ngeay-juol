@@ -12,6 +12,7 @@ use App\Models\Property;
 use App\Models\PropertySetting;
 use App\Models\PropertyUtility;
 use App\Models\Rental;
+use App\Models\Scopes\LandlordScope;
 use App\Models\UtilityMeter;
 use App\Models\UtilityUsage;
 use App\Services\ChargeRuleResolver;
@@ -384,7 +385,7 @@ class MonthlyBilling extends Page
                 : (float) $rental->monthly_rent;
         }
 
-        $duplicate = ! $invalidPeriod && Invoice::withoutGlobalScopes()
+        $duplicate = ! $invalidPeriod && Invoice::withoutGlobalScope(LandlordScope::class)
             ->where('rental_id', $rental->id)
             ->whereDate('period_start', $periodStart->toDateString())
             ->whereDate('period_end', $periodEnd->toDateString())
@@ -842,7 +843,7 @@ class MonthlyBilling extends Page
         $periodStart = Carbon::parse($room['period_start']);
         $periodEnd = Carbon::parse($room['period_end']);
 
-        $existing = Invoice::withoutGlobalScopes()
+        $existing = Invoice::withoutGlobalScope(LandlordScope::class)
             ->where('rental_id', $rental->id)
             ->whereDate('period_start', $periodStart->toDateString())
             ->whereDate('period_end', $periodEnd->toDateString())

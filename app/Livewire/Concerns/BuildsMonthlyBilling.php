@@ -11,6 +11,7 @@ use App\Models\Property;
 use App\Models\PropertySetting;
 use App\Models\PropertyUtility;
 use App\Models\Rental;
+use App\Models\Scopes\LandlordScope;
 use App\Models\UtilityMeter;
 use App\Models\UtilityUsage;
 use App\Services\ChargeRuleResolver;
@@ -800,7 +801,7 @@ trait BuildsMonthlyBilling
                     $periodStart = Carbon::parse($room['period_start']);
                     $periodEnd = Carbon::parse($room['period_end']);
 
-                    $existing = Invoice::withoutGlobalScopes()
+                    $existing = Invoice::withoutGlobalScope(LandlordScope::class)
                         ->where('rental_id', $rental->id)
                         ->whereDate('period_start', $periodStart->toDateString())
                         ->whereDate('period_end', $periodEnd->toDateString())
@@ -1267,7 +1268,7 @@ trait BuildsMonthlyBilling
             return false;
         }
 
-        return Invoice::withoutGlobalScopes()
+        return Invoice::withoutGlobalScope(LandlordScope::class)
             ->where('rental_id', $room['rental_id'])
             ->whereDate('period_start', $room['period_start'])
             ->whereDate('period_end', $room['period_end'])

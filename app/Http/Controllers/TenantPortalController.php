@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Invoice;
 use App\Models\MaintenanceRequest;
+use App\Models\Scopes\LandlordScope;
 use App\Models\Unit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,7 +29,7 @@ class TenantPortalController extends Controller
             ->where('account_user_id', $user->getKey())
             ->first();
 
-        $invoices = Invoice::withoutGlobalScopes()
+        $invoices = Invoice::withoutGlobalScope(LandlordScope::class)
             ->whereIn('rental_id', $this->tenantPortalRentalIds())
             ->orderByDesc('issue_date')
             ->get();

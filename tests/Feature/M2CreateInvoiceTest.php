@@ -13,6 +13,7 @@ use App\Models\Property;
 use App\Models\PropertySetting;
 use App\Models\Rental;
 use App\Models\User;
+use App\Services\DeleteInvoiceService;
 use Carbon\Carbon;
 use Livewire\Livewire;
 
@@ -124,6 +125,41 @@ class M2CreateInvoiceTest extends M2TestCase
             ->assertSet('resultSummary.created', 0);
 
         $this->assertSame(1, Invoice::where('rental_id', $mine->id)->count());
+    }
+
+    /**
+     * Bug found 2026-12-06: the duplicate guard read invoices with withoutGlobalScopes(),
+     * which also drops SoftDeletes' scope, so a deleted invoice still blocked its own
+     * period. Deleting a wrong bill (/m2 room history) offers that same period again,
+     * so re-billing it must work: a deleted invoice is not a duplicate.
+     */
+    public function test_a_deleted_invoice_does_not_block_billing_its_period_again(): void
+    {
+        $landlord = $this->landlord();
+        $property = $this->billingProperty($landlord);
+        $mine = $this->rental($landlord, $property, 'A-1', 'Dara');
+
+        $this->signIn($landlord, $property);
+
+        Livewire::test(CreateInvoice::class, ['unit' => $mine->unit])
+            ->set('rooms.0.utilities.0.new_reading', '150')
+            ->call('createInvoices')
+            ->assertSet('resultSummary.created', 1);
+
+        $first = Invoice::where('rental_id', $mine->id)->sole();
+        app(DeleteInvoiceService::class)->delete($first);
+
+        Livewire::test(CreateInvoice::class, ['unit' => $mine->unit->fresh()])
+            ->assertSet('rooms.0.period_start', $first->period_start->toDateString())
+            ->assertSet('rooms.0.period_end', $first->period_end->toDateString())
+            ->assertDontSee(__('Duplicate invoice found for this period'))
+            ->set('rooms.0.utilities.0.new_reading', '150')
+            ->call('createInvoices')
+            ->assertSet('resultSummary.created', 1);
+
+        $again = Invoice::where('rental_id', $mine->id)->sole();
+        $this->assertNotSame($first->id, $again->id);
+        $this->assertSame($first->period_start->toDateString(), $again->period_start->toDateString());
     }
 
     /**
