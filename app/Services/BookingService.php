@@ -297,7 +297,11 @@ class BookingService
     {
         $booking = $this->openFor((int) $rental->unit_id);
 
-        if (! $booking || $booking->applied_invoice_id || (float) $rental->security_deposit < (float) $booking->amount) {
+        // The room's open booking may still be the previous tenant's (MovedIn, waiting to be
+        // settled after move-out): their money must never be paid onto the next tenant's bill.
+        $someoneElses = $booking && $booking->rental_id !== null && (int) $booking->rental_id !== (int) $rental->getKey();
+
+        if (! $booking || $someoneElses || $booking->applied_invoice_id || (float) $rental->security_deposit < (float) $booking->amount) {
             return;
         }
 

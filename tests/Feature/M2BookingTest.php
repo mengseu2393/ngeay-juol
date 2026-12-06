@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\PropertySetting;
 use App\Models\Rental;
 use App\Services\BookingService;
+use App\Services\EndTenancyService;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -337,5 +338,36 @@ class M2BookingTest extends M2TestCase
 
         $this->assertSame(2, Booking::count());
         $this->assertSame('Vanna', Rental::where('status', RentalStatus::Active)->sole()->occupant_name);
+    }
+
+    /**
+     * Bug found 2026-12-06: a holding deposit added for a tenant already in stays open
+     * (MovedIn, never applied to an invoice) until it is settled after move-out. The next
+     * tenant's first invoice picked up the room's open booking without checking whose it
+     * was, so the old tenant's money was recorded as the new tenant's payment and the
+     * booking moved over to them.
+     */
+    public function test_the_previous_tenants_booking_is_never_paid_onto_the_next_tenants_first_invoice(): void
+    {
+        $old = $this->tenantWithoutBooking();
+        Livewire::test(BookingScreen::class, ['unit' => $old->unit])
+            ->set('amount', '40')->call('save')->assertHasNoErrors();
+        app(EndTenancyService::class)->end($old->unit, now()->toDateString(), RentalStatus::Vacated);
+
+        Livewire::test(AddTenant::class, ['unit' => $old->unit->fresh()])
+            ->set('occupantName', 'Vanna')->set('occupantPhone', '088 222 333')
+            ->set('monthlyRent', '200')->set('securityDeposit', '100')
+            ->call('submit')->assertHasNoErrors();
+
+        $next = Rental::where('unit_id', $old->unit_id)->where('status', RentalStatus::Active)->sole();
+        $invoice = Invoice::where('rental_id', $next->id)->sole();
+        $this->assertEqualsWithDelta(0, (float) $invoice->amount_paid, 0.001);
+        $this->assertFalse($invoice->payments()->exists());
+
+        // Still the old tenant's, waiting to be settled.
+        $booking = Booking::sole();
+        $this->assertSame($old->id, $booking->rental_id);
+        $this->assertNull($booking->applied_invoice_id);
+        $this->assertSame(BookingStatus::MovedIn, $booking->status);
     }
 }
