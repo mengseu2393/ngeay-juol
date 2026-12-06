@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\PropertyType;
 use App\Models\Concerns\BelongsToLandlord;
 use App\Services\SubscriptionService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -80,6 +81,20 @@ class Property extends Model implements HasMedia
     public function isWholeHouse(): bool
     {
         return $this->property_type === PropertyType::House;
+    }
+
+    /** A whole house is exactly one unit (Unit::creating): once it has it, no room can be added. */
+    public function canTakeAnotherUnit(): bool
+    {
+        return ! $this->isWholeHouse() || ! $this->units()->exists();
+    }
+
+    /** The properties a room can still be added to: see canTakeAnotherUnit(). */
+    public function scopeCanTakeAnotherUnit(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q
+            ->where('property_type', '!=', PropertyType::House->value)
+            ->orWhereDoesntHave('units'));
     }
 
     public function registerMediaCollections(): void

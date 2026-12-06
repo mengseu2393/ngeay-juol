@@ -143,7 +143,7 @@ class PropertySettings extends MobilePropertySettings
             'title' => $this->section ? $titles[$this->section] : __('Property Settings'),
             'others' => $others,
             'roomCount' => $property ? $property->units()->count() : 0,
-            'canAddRoom' => (bool) auth()->user()?->can('create', Unit::class),
+            'canAddRoom' => (bool) auth()->user()?->can('create', Unit::class) && (bool) $property?->canTakeAnotherUnit(),
         ])->title($this->section ? $titles[$this->section] : __('Property Settings'));
     }
 }

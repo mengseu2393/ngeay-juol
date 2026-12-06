@@ -21,7 +21,8 @@ use Livewire\Component;
  *
  * A number can't repeat within a property: the panel's room generator skips
  * repeats too, and two "A-1"s would be told apart by nothing in the room list or
- * on a bill. The plan's room limit is the Unit model's own check.
+ * on a bill. The plan's room limit is the Unit model's own check. A whole house is
+ * one unit, so one that already has it is left out of the property list.
  */
 #[Layout('m2.layout')]
 class AddRoom extends Component
@@ -80,6 +81,13 @@ class AddRoom extends Component
 
         abort_unless($property, 404);
 
+        // Unit::creating refuses it too, but under 'room_number', which this form doesn't show.
+        if (! $property->canTakeAnotherUnit()) {
+            $this->addError('roomNumber', __('A whole house has only one unit.'));
+
+            return;
+        }
+
         if (RoomDetailsService::numberTaken($property->id, $data['roomNumber'])) {
             $this->addError('roomNumber', __('This room number is already used in this property.'));
 
@@ -100,10 +108,10 @@ class AddRoom extends Component
         $this->redirectRoute('m2.room', ['unit' => $unit], navigate: true);
     }
 
-    /** @return Collection<int, Property> */
+    /** A whole house that already has its unit is not offered. @return Collection<int, Property> */
     private function properties(): Collection
     {
-        return Property::query()->orderBy('name')->get(['id', 'name']);
+        return Property::query()->canTakeAnotherUnit()->orderBy('name')->get(['id', 'name']);
     }
 
     public function render()

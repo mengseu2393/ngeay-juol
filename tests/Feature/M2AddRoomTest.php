@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PropertyType;
 use App\Enums\RentalStatus;
 use App\Enums\UnitStatus;
 use App\Livewire\M2\AddRoom;
@@ -303,5 +304,57 @@ class M2AddRoomTest extends M2TestCase
 
         Livewire::test(Home::class)->assertDontSeeHtml('id="m2-add-room"');
         $this->get('/m2/rooms/new')->assertNotFound();
+    }
+
+    /**
+     * A whole house is exactly one unit (Unit::creating, decided 2026-11-17). /m2 still
+     * offered "Add room" on one that had it, and the model's refusal was filed under
+     * 'room_number', which the form never shows: the save silently did nothing (found
+     * 2026-12-06). Now the button is gone and the form names the reason.
+     */
+    public function test_a_whole_house_that_has_its_unit_offers_no_add_room(): void
+    {
+        $landlord = $this->landlord();
+        $house = $this->property($landlord, 'Riverside House');
+        $house->update(['property_type' => PropertyType::House]);
+        $this->rental($landlord, $house, 'House', 'Dara');
+        $this->signIn($landlord, $house);
+
+        Livewire::test(Home::class)
+            ->assertDontSeeHtml('id="m2-add-room"')
+            ->call('selectProperty', $house->id)
+            ->assertDontSeeHtml('id="m2-add-room"');
+        Livewire::test(PropertySettings::class)->assertDontSeeHtml('id="m2-prop-add-room"');
+
+        // Another property can still take rooms: offered there, and the house is not in the list.
+        $rooms = $this->property($landlord, 'Rooms Block');
+        Livewire::test(Home::class)->assertSeeHtml('id="m2-add-room"');
+        Livewire::test(AddRoom::class)
+            ->assertSet('propertyId', $rooms->id)
+            ->assertDontSee('Riverside House')
+            // A forged id still can't add a second unit to the house, and the form says why.
+            ->set('propertyId', $house->id)
+            ->set('roomNumber', 'B-1')->set('rentAmount', '100')
+            ->call('save')
+            ->assertHasErrors('roomNumber')
+            ->assertSee(__('A whole house has only one unit.'));
+
+        $this->assertSame(1, Unit::where('property_id', $house->id)->count());
+    }
+
+    public function test_an_empty_whole_house_can_take_its_one_unit(): void
+    {
+        $landlord = $this->landlord();
+        $house = $this->property($landlord);
+        $house->update(['property_type' => PropertyType::House]);
+        $this->signIn($landlord, $house);
+
+        Livewire::test(PropertySettings::class)->assertSeeHtml('id="m2-prop-add-room"');
+        Livewire::test(AddRoom::class)
+            ->set('roomNumber', 'House')->set('rentAmount', '400')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, Unit::where('property_id', $house->id)->count());
     }
 }

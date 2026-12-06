@@ -136,7 +136,10 @@ class Home extends Component
             'unbilled' => $unbilled,
             'propertyNames' => $propertyNames,
             'showPropertyName' => $propertyNames->count() > 1,
-            'canAddRoom' => (bool) auth()->user()?->can('create', Unit::class) && Property::query()->exists(),
+            // A whole house that already has its unit can't take a room: on it (or when no
+            // property can take one) there is no Add room button.
+            'canAddRoom' => (bool) auth()->user()?->can('create', Unit::class)
+                && ($scoped ? (bool) $property?->canTakeAnotherUnit() : Property::query()->canTakeAnotherUnit()->exists()),
         ])->title(__('Home'));
     }
 }
